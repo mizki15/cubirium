@@ -1,0 +1,84 @@
+/**
+ * 保存（localStorage、キーは kai: で始める。今の版の保存とは分ける。設計書 5.8）。
+ * 読めない項目は捨て、全体が読めなければ null（新しい箱庭で始める）
+ */
+import { SPECIES, type Species } from '../creatures/animals';
+import { sanitizeDesign, type BuildingDesign } from '../build/geoParse';
+import type { PlacedShape, ShapeKind, ShapeSize } from './terrain/shapes';
+import type { GardenState, PlacedBuilding, PlacedPath, PlacedPlant, PlantKind, ResidentState, TimeSetting } from './state';
+
+export const SAVE_VERSION = 1;
+export const GARDEN_KEY = 'kai:garden';
+export const SHELF_KEY = 'kai:shelf';
+
+export interface ShelfItem { id: string; design: BuildingDesign; name: string; prompt?: string }
+
+type Obj = Record<string, unknown>;
+const isObj = (v: unknown): v is Obj => typeof v === 'object' && v !== null && !Array.isArray(v);
+const num = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
+const str = (v: unknown): v is string => typeof v === 'string';
+const list = <T>(v: unknown, f: (x: unknown) => T | null): T[] => (Array.isArray(v) ? v.map(f).filter((x): x is T => x !== null) : []);
+
+const SHAPE_KINDS: ShapeKind[] = ['pond', 'hill', 'stream', 'flowerField', 'forest'];
+const SIZES: ShapeSize[] = ['s', 'm', 'l'];
+const PLANT_KINDS: PlantKind[] = ['broadleaf', 'conifer', 'flower'];
+
+const shape = (v: unknown): PlacedShape | null =>
+  isObj(v) && str(v.id) && SHAPE_KINDS.includes(v.kind as ShapeKind) && num(v.x) && num(v.z) && SIZES.includes(v.size as ShapeSize) && num(v.rot)
+    ? { id: v.id, kind: v.kind as ShapeKind, x: v.x, z: v.z, size: v.size as ShapeSize, rot: v.rot } : null;
+const plant = (v: unknown): PlacedPlant | null =>
+  isObj(v) && str(v.id) && PLANT_KINDS.includes(v.kind as PlantKind) && num(v.x) && num(v.z) && num(v.rot) && num(v.scale)
+    ? { id: v.id, kind: v.kind as PlantKind, x: v.x, z: v.z, rot: v.rot, scale: v.scale } : null;
+const path = (v: unknown): PlacedPath | null =>
+  isObj(v) && str(v.id) && Array.isArray(v.cols) && v.cols.every(num) && v.cols.length > 0 ? { id: v.id, cols: [...(v.cols as number[])] } : null;
+const building = (v: unknown): PlacedBuilding | null =>
+  isObj(v) && str(v.id) && str(v.designId) && num(v.x) && num(v.z) && num(v.rot) && num(v.placedAt)
+    ? { id: v.id, designId: v.designId, x: v.x, z: v.z, rot: v.rot, placedAt: v.placedAt } : null;
+const resident = (v: unknown): ResidentState | null =>
+  isObj(v) && num(v.id) && str(v.species) && v.species in SPECIES && str(v.name) && num(v.x) && num(v.z) && (v.homeId === null || str(v.homeId))
+    ? { id: v.id, species: v.species as Species, name: v.name, x: v.x, z: v.z, homeId: v.homeId as string | null } : null;
+const time = (v: unknown): TimeSetting =>
+  isObj(v) && num(v.hour) && v.hour >= 0 && v.hour < 24 && [0, 1, 2, 3].includes(v.season as number) && typeof v.running === 'boolean' && typeof v.real === 'boolean'
+    ? { hour: v.hour, season: v.season as TimeSetting['season'], running: v.running, real: v.real }
+    : { hour: 8, season: 0, running: true, real: false };
+
+export function saveGarden(g: GardenState, store: Storage = localStorage) {
+  store.setItem(GARDEN_KEY, JSON.stringify({ v: SAVE_VERSION, garden: g }));
+}
+
+export function loadGarden(store: Storage = localStorage): GardenState | null {
+  try {
+    const raw = store.getItem(GARDEN_KEY);
+    if (!raw) return null;
+    const data: unknown = JSON.parse(raw);
+    if (!isObj(data) || data.v !== SAVE_VERSION || !isObj(data.garden) || !num(data.garden.seed)) return null;
+    const g = data.garden;
+    return {
+      seed: g.seed as number,
+      shapes: list(g.shapes, shape),
+      plants: list(g.plants, plant),
+      paths: list(g.paths, path),
+      buildings: list(g.buildings, building),
+      time: time(g.time),
+      residents: list(g.residents, resident),
+    };
+  } catch {
+    return null;
+  }
+}
+
+export function saveShelf(items: ShelfItem[], store: Storage = localStorage) {
+  store.setItem(SHELF_KEY, JSON.stringify(items));
+}
+
+export function loadShelf(store: Storage = localStorage): ShelfItem[] {
+  try {
+    return list(JSON.parse(store.getItem(SHELF_KEY) ?? '[]'), (v) => {
+      if (!isObj(v) || !str(v.id) || !str(v.name)) return null;
+      const design = sanitizeDesign(v.design);
+      return design ? { id: v.id, name: v.name, design, ...(str(v.prompt) ? { prompt: v.prompt } : {}) } : null;
+    });
+  } catch {
+    return [];
+  }
+}

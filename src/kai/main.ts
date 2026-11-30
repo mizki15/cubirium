@@ -7,7 +7,8 @@ import { createScene } from './scene';
 import { TerrainView } from './view/terrainView';
 import { FRAME, PLOT, START_PLOT, plotRect } from '../world/plots';
 import type { BuildRequest, BuildResult } from './terrain/worker';
-import type { PlacedShape } from './terrain/shapes';
+import { History, newGarden, type GardenState } from './state';
+import { loadGarden, saveGarden } from './save';
 import { U, windowGlowAt } from '../render/materials';
 import { WEATHER_PARAMS } from '../weather';
 import { SEASON_COLORS } from '../calendar';
@@ -19,7 +20,7 @@ async function start() {
   s.garden.add(view.group);
 
   const worker = new Worker(new URL('./terrain/worker.ts', import.meta.url), { type: 'module' });
-  const seed = 12345;
+  const history = new History(loadGarden() ?? newGarden(Math.floor(Math.random() * 2 ** 31)));
   let gen = 0;
   let framed = false;
   worker.onmessage = (ev: MessageEvent<BuildResult>) => {
@@ -34,14 +35,31 @@ async function start() {
       s.frame((pr.x0 + pr.x1) / 2 - FRAME / 2, (pr.z0 + pr.z1) / 2 - FRAME / 2, PLOT);
     }
   };
-  const rebuild = (shapes: PlacedShape[]) => worker.postMessage({ type: 'build', gen: ++gen, seed, shapes } satisfies BuildRequest);
-  const shapes: PlacedShape[] = [];
-  rebuild(shapes);
+  // 地形を作り直すのは、種と形が変わった時だけ
+  let builtKey = '';
+  const rebuild = (g: GardenState) => {
+    const key = JSON.stringify([g.seed, g.shapes]);
+    if (key === builtKey) return;
+    builtKey = key;
+    worker.postMessage({ type: 'build', gen: ++gen, seed: g.seed, shapes: g.shapes } satisfies BuildRequest);
+  };
+  // 変更から 1 秒まとめて保存する
+  let saveTimer = 0;
+  const changed = () => {
+    rebuild(history.current);
+    clearTimeout(saveTimer);
+    saveTimer = window.setTimeout(() => saveGarden(history.current), 1000);
+  };
+  rebuild(history.current);
   // 仮：丘を足すボタン（Task 7 で棚に置き換える）
   const tmp = document.createElement('button');
   tmp.textContent = '仮：丘を足す';
   tmp.style.cssText = 'position:fixed;top:12px;left:12px';
-  tmp.onclick = () => { const pr = plotRect(START_PLOT); shapes.push({ id: `h${shapes.length}`, kind: 'hill', size: 'l', rot: 0, x: pr.x0 + 16 + Math.floor(Math.random() * 32), z: pr.z0 + 16 + Math.floor(Math.random() * 32) }); rebuild(shapes); };
+  tmp.onclick = () => {
+    const pr = plotRect(START_PLOT), g = history.current;
+    history.push({ ...g, shapes: [...g.shapes, { id: `h${Date.now()}`, kind: 'hill', size: 'l', rot: 0, x: pr.x0 + 16 + Math.floor(Math.random() * 32), z: pr.z0 + 16 + Math.floor(Math.random() * 32) }] });
+    changed();
+  };
   document.getElementById('ui')!.append(tmp);
 
   // 仮：昼 12 時・春（Task 6 で時刻と季節に置き換える）
