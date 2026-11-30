@@ -5,18 +5,12 @@ import './style.css';
 import * as THREE from 'three/webgpu';
 import { createScene } from './scene';
 import { TerrainView } from './view/terrainView';
-import { DEFAULT_PARAMS, type Placement } from '../world/terrain';
 import { FRAME, PLOT, START_PLOT, plotRect } from '../world/plots';
-import type { InitResult } from '../world/plotBuild';
+import type { BuildRequest, BuildResult } from './terrain/worker';
+import type { PlacedShape } from './terrain/shapes';
 import { U, windowGlowAt } from '../render/materials';
 import { WEATHER_PARAMS } from '../weather';
 import { SEASON_COLORS } from '../calendar';
-
-const toPlacements = (arrs: Float32Array[]): Placement[] => {
-  const out: Placement[] = [];
-  arrs.forEach((a, variant) => { for (let i = 0; i < a.length; i += 5) out.push({ variant, x: a[i], y: a[i + 1], z: a[i + 2], rot: a[i + 3], scale: a[i + 4] }); });
-  return out;
-};
 
 async function start() {
   const app = document.getElementById('app')!;
@@ -24,18 +18,31 @@ async function start() {
   const view = new TerrainView();
   s.garden.add(view.group);
 
-  const worker = new Worker(new URL('../world/worker.ts', import.meta.url), { type: 'module' });
+  const worker = new Worker(new URL('./terrain/worker.ts', import.meta.url), { type: 'module' });
   const seed = 12345;
-  worker.onmessage = (ev: MessageEvent<InitResult>) => {
+  let gen = 0;
+  let framed = false;
+  worker.onmessage = (ev: MessageEvent<BuildResult>) => {
     const r = ev.data;
-    if (r.type !== 'init') return;
-    view.setModels(r.models);
+    if (r.type !== 'built' || r.gen !== gen) return; // 古い依頼の返事は捨てる
+    if (r.models) view.setModels(r.models);
     view.setTerrain(r.world, r.chunks);
-    view.setDecor(r.world.size, r.placements.flatMap((p) => toPlacements(p.trees)), r.placements.flatMap((p) => toPlacements(p.flowers)));
-    const pr = plotRect(START_PLOT);
-    s.frame((pr.x0 + pr.x1) / 2 - FRAME / 2, (pr.z0 + pr.z1) / 2 - FRAME / 2, PLOT);
+    view.setDecor(r.world.size, r.trees, r.flowers);
+    if (!framed) {
+      framed = true;
+      const pr = plotRect(START_PLOT);
+      s.frame((pr.x0 + pr.x1) / 2 - FRAME / 2, (pr.z0 + pr.z1) / 2 - FRAME / 2, PLOT);
+    }
   };
-  worker.postMessage({ type: 'init', gen: 1, height: 64, seed, detail: 4, params: DEFAULT_PARAMS, plots: 1 << START_PLOT });
+  const rebuild = (shapes: PlacedShape[]) => worker.postMessage({ type: 'build', gen: ++gen, seed, shapes } satisfies BuildRequest);
+  const shapes: PlacedShape[] = [];
+  rebuild(shapes);
+  // 仮：丘を足すボタン（Task 7 で棚に置き換える）
+  const tmp = document.createElement('button');
+  tmp.textContent = '仮：丘を足す';
+  tmp.style.cssText = 'position:fixed;top:12px;left:12px';
+  tmp.onclick = () => { const pr = plotRect(START_PLOT); shapes.push({ id: `h${shapes.length}`, kind: 'hill', size: 'l', rot: 0, x: pr.x0 + 16 + Math.floor(Math.random() * 32), z: pr.z0 + 16 + Math.floor(Math.random() * 32) }); rebuild(shapes); };
+  document.getElementById('ui')!.append(tmp);
 
   // 仮：昼 12 時・春（Task 6 で時刻と季節に置き換える）
   const hour = 12, season = 0;
