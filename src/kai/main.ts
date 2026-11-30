@@ -19,6 +19,8 @@ import { Ghost } from './ui/ghost';
 import { Interact } from './ui/interact';
 import { createModeSwitch } from './ui/modes';
 import { shapePlaceable, shapeTool } from './placeShapes';
+import { occupied, plantPlaceable, plantTool } from './brush';
+import { pathPlaceable, pathTool } from './paths';
 
 async function start() {
   const app = document.getElementById('app')!;
@@ -73,6 +75,15 @@ async function start() {
   };
   rebuild(history.current);
 
+  // 置いた物の見た目：植物と道は地面の高さに合わせる
+  onGarden.push((g) => {
+    if (!world) return;
+    view.setPlants(world.size, world.heights, g.plants);
+    view.setPaths(world.size, world.heights, g.paths.flatMap((p) => p.cols));
+  });
+  /** 建物の足元の列（Task 9 でつなぐ） */
+  const buildingCols = (_g: GardenState): number[] => [];
+
   // ---- 画面 ----
   const ghost = new Ghost();
   s.scene.add(ghost.mesh);
@@ -80,8 +91,8 @@ async function start() {
   const dial = new ClockDial(() => history.current.time, (time) => { history.replace({ ...history.current, time }); saveGarden(history.current); dial.refresh(); });
   const interact = new Interact({
     scene: s, history, world: () => world, ghost, shelf, uiRoot: ui, changed,
-    placeables: [shapePlaceable],
-    tools: { shape: shapeTool },
+    placeables: [shapePlaceable, plantPlaceable(buildingCols), pathPlaceable],
+    tools: { shape: shapeTool, plant: plantTool(buildingCols), path: pathTool((g) => occupied(g, buildingCols)) },
   });
   const modes = createModeSwitch((m) => { interact.setMode(m); shelf.el.hidden = m !== 'build'; });
   ui.append(modes.el, shelf.el, dial.el);

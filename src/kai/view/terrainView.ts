@@ -8,6 +8,11 @@ import type { ChunkMesh, DetailModel } from '../../world/plotBuild';
 import type { Placement, WorldData } from '../../world/terrain';
 import { U, createDetailMaterial, createTerrainMaterial, createWaterMaterial, type SurfaceMaterial } from '../../render/materials';
 import { buildLowPolyFlower } from '../../creatures/flowers';
+import { buildPathTile } from '../../game/paths';
+import type { PlacedPlant } from '../state';
+
+/** 植物の id から決まる数（種類の形を選ぶ） */
+const idHash = (id: string) => { let h = 2166136261; for (let i = 0; i < id.length; i++) h = Math.imul(h ^ id.charCodeAt(i), 16777619); return (h >>> 0) / 4294967296; };
 
 export function toGeometry(m: MeshData) {
   const g = new THREE.BufferGeometry();
@@ -33,6 +38,9 @@ export class TerrainView {
   private flowerGeos = [0, 1, 2].map((v) => buildLowPolyFlower(v));
   private chunkMeshes: THREE.Mesh[] = [];
   private decor: THREE.InstancedMesh[] = [];
+  private plantDecor: THREE.InstancedMesh[] = [];
+  private pathMesh: THREE.InstancedMesh | null = null;
+  private pathGeo = buildPathTile('dirt');
 
   /** 木の形（ワーカーが最初に 1 回だけ返す） */
   setModels(models: DetailModel[]) {
@@ -70,10 +78,44 @@ export class TerrainView {
     }
   }
 
-  /** 木と花を入れ替える（座標は枠のボクセル座標） */
+  /** 生成した木と花を入れ替える（座標は枠のボクセル座標） */
   setDecor(size: number, trees: Placement[], flowers: Placement[]) {
-    for (const m of this.decor) { this.group.remove(m); m.dispose(); }
-    this.decor = [];
+    this.decor = this.replaceLayer(this.decor, size, trees, flowers);
+  }
+
+  /** プレイヤーが植えた木と花（高さは今の地面） */
+  setPlants(size: number, heights: Int16Array, plants: readonly PlacedPlant[]) {
+    const trees: Placement[] = [], flowers: Placement[] = [];
+    for (const p of plants) {
+      const y = heights[Math.floor(p.x) + Math.floor(p.z) * size];
+      const r = idHash(p.id);
+      const pl = { x: p.x, y, z: p.z, rot: p.rot, scale: p.scale };
+      if (p.kind === 'flower') flowers.push({ variant: Math.floor(r * 3), ...pl });
+      else trees.push({ variant: p.kind === 'conifer' ? 4 + Math.floor(r * 2) : Math.floor(r * 4), ...pl });
+    }
+    this.plantDecor = this.replaceLayer(this.plantDecor, size, trees, flowers);
+  }
+
+  /** 道のタイル */
+  setPaths(size: number, heights: Int16Array, cols: readonly number[]) {
+    if (this.pathMesh) { this.group.remove(this.pathMesh); this.pathMesh.dispose(); this.pathMesh = null; }
+    if (!cols.length) return;
+    const half = size / 2;
+    const im = new THREE.InstancedMesh(this.pathGeo, this.flowerMat, cols.length);
+    const mtx = new THREE.Matrix4();
+    cols.forEach((c, i) => {
+      const rot = Math.floor((((c * 2654435761) >>> 0) / 4294967296) * 4) * (Math.PI / 2);
+      im.setMatrixAt(i, mtx.makeRotationY(rot).setPosition((c % size) + 0.5 - half, heights[c], Math.floor(c / size) + 0.5 - half));
+    });
+    im.receiveShadow = true;
+    im.computeBoundingSphere();
+    this.group.add(im);
+    this.pathMesh = im;
+  }
+
+  private replaceLayer(old: THREE.InstancedMesh[], size: number, trees: Placement[], flowers: Placement[]) {
+    for (const m of old) { this.group.remove(m); m.dispose(); }
+    const out: THREE.InstancedMesh[] = [];
     const half = size / 2;
     const add = (kind: 'tree' | 'flower', list: Placement[], geos: THREE.BufferGeometry[], mat: THREE.Material) => {
       const byVariant = new Map<number, Placement[]>();
@@ -87,15 +129,22 @@ export class TerrainView {
         im.castShadow = kind === 'tree';
         im.receiveShadow = true;
         im.userData.kind = kind;
+        im.visible = kind !== 'flower' || this.flowersOn;
         im.computeBoundingSphere();
         this.group.add(im);
-        this.decor.push(im);
+        out.push(im);
       }
     };
     add('tree', trees, this.treeGeos, this.detailMat);
     add('flower', flowers, this.flowerGeos, this.flowerMat);
+    return out;
   }
 
+  private flowersOn = true;
   /** 冬は花を隠す */
-  showFlowers(on: boolean) { for (const m of this.decor) if (m.userData.kind === 'flower') m.visible = on; }
+  showFlowers(on: boolean) {
+    if (on === this.flowersOn) return;
+    this.flowersOn = on;
+    for (const m of [...this.decor, ...this.plantDecor]) if (m.userData.kind === 'flower') m.visible = on;
+  }
 }
