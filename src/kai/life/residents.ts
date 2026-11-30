@@ -29,3 +29,14 @@ export function onHouseRemoved(houseId: string, residents: readonly ResidentStat
   const empty = houses.filter((h) => h !== houseId && !used.has(h));
   return residents.map((r) => (r.homeId === houseId ? { ...r, homeId: empty.shift() ?? null } : r));
 }
+
+/**
+ * 引っ越しを起こす家（新しく置いた家のうち、まだ引っ越しを起こしておらず、住人もいない家）。
+ * 返した家は done に入れる（取り消し・やり直しで同じ家が戻っても、もう一度は起きない）
+ */
+export function housesToMoveInto(newIds: readonly string[], residents: readonly ResidentState[], done: Set<string>): string[] {
+  const occupied = new Set(residents.map((r) => r.homeId));
+  const out = newIds.filter((id) => !done.has(id) && !occupied.has(id));
+  for (const id of out) done.add(id);
+  return out;
+}

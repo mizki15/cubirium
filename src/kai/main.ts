@@ -37,6 +37,7 @@ async function start() {
   const view = new TerrainView();
   s.garden.add(view.group);
 
+  const shelfStore = new ShelfStore();
   const history = new History(loadGarden() ?? newGarden(Math.floor(Math.random() * 2 ** 31)));
   let world: WorldData | null = null;
   /** 地形のワーカーが作った木と花（生き物のすみかに使う） */
@@ -69,10 +70,13 @@ async function start() {
   // 地形を作り直すのは、種と形が変わった時だけ
   let builtKey = '';
   const rebuild = (g: GardenState) => {
-    const key = JSON.stringify([g.seed, g.shapes]);
+    // 森・花畑がある時だけ、建物の足元と道（木や花を生やさない列）も作り直しの材料になる
+    const plantShapes = g.shapes.some((sh) => sh.kind === 'forest' || sh.kind === 'flowerField');
+    const blocked = plantShapes ? [...new Set([...buildingColsOf(g, shelfStore), ...g.paths.flatMap((p) => p.cols)])].sort((a, b) => a - b) : [];
+    const key = JSON.stringify([g.seed, g.shapes, blocked]);
     if (key === builtKey) return false;
     builtKey = key;
-    worker.postMessage({ type: 'build', gen: ++gen, seed: g.seed, shapes: g.shapes } satisfies BuildRequest);
+    worker.postMessage({ type: 'build', gen: ++gen, seed: g.seed, shapes: g.shapes, blocked } satisfies BuildRequest);
     return true;
   };
   // 変更から 1 秒まとめて保存する
@@ -93,7 +97,6 @@ async function start() {
     view.setPaths(world.size, world.heights, g.paths.flatMap((p) => p.cols));
   });
   // 建物
-  const shelfStore = new ShelfStore();
   const buildingView = new BuildingView(view.buildingMat);
   s.garden.add(buildingView.group);
   const buildingCols = (g: GardenState) => buildingColsOf(g, shelfStore);
@@ -114,8 +117,8 @@ async function start() {
   const dial = new ClockDial(() => history.current.time, (time) => { history.replace({ ...history.current, time }); saveGarden(history.current); dial.refresh(); });
   const interact = new Interact({
     scene: s, history, world: () => world, ghost, shelf, uiRoot: ui, changed,
-    placeables: [buildingPlaceable(shelfStore), shapePlaceable, plantPlaceable(buildingCols), pathPlaceable],
-    tools: { building: buildingTool(shelfStore), shape: shapeTool, plant: plantTool(buildingCols), path: pathTool((g) => occupied(g, buildingCols)) },
+    placeables: [buildingPlaceable(shelfStore), shapePlaceable((id) => shelfStore.design(id)), plantPlaceable(buildingCols), pathPlaceable],
+    tools: { building: buildingTool(shelfStore), shape: shapeTool((id) => shelfStore.design(id)), plant: plantTool(buildingCols), path: pathTool((g) => occupied(g, buildingCols)) },
   });
   // 建物のタブ：棚の建物を選んで置く。棚から消すと、置いた分も片付ける
   shelf.renderBuilding = (pane, current) => {

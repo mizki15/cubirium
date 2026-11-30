@@ -70,4 +70,19 @@ describe('箱庭の状態', () => {
     expect(h.current.seed).toBe(1);
     expect(h.current.residents.map((r) => r.id)).toEqual([9]);
   });
+
+  it('ブラシのなぞりは、なぞる前の状態を積む（途中で時刻が進んでも）', () => {
+    const h = new History(garden());
+    const base = h.current;
+    h.replace({ ...h.current, plants: [...h.current.plants, { id: 'n1', kind: 'flower', x: 140.5, z: 140.5, rot: 0, scale: 1 }] });
+    h.replace({ ...h.current, time: { ...h.current.time, hour: 9 } });
+    h.replace({ ...h.current, plants: [...h.current.plants, { id: 'n2', kind: 'flower', x: 141.5, z: 140.5, rot: 0, scale: 1 }] });
+    h.pushFrom(base, h.current);
+    expect(h.current.plants.length).toBe(4);
+    expect(h.undo()).toBe(true);
+    expect(h.current.plants.map((p) => p.id)).toEqual(['t1', 't2']);
+    expect(h.current.time.hour).toBe(9); // 時刻は今のまま
+    expect(h.redo()).toBe(true);
+    expect(h.current.plants.length).toBe(4);
+  });
 });

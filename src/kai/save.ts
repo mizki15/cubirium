@@ -18,6 +18,11 @@ type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => typeof v === 'object' && v !== null && !Array.isArray(v);
 const num = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 const str = (v: unknown): v is string => typeof v === 'string';
+import { FRAME } from '../world/plots';
+
+/** 枠の中の座標・列か */
+const inFrame = (v: unknown): v is number => num(v) && v >= 0 && v < FRAME;
+const colInFrame = (v: unknown): v is number => Number.isInteger(v) && (v as number) >= 0 && (v as number) < FRAME * FRAME;
 const list = <T>(v: unknown, f: (x: unknown) => T | null): T[] => (Array.isArray(v) ? v.map(f).filter((x): x is T => x !== null) : []);
 
 const SHAPE_KINDS: ShapeKind[] = ['pond', 'hill', 'stream', 'flowerField', 'forest'];
@@ -25,18 +30,18 @@ const SIZES: ShapeSize[] = ['s', 'm', 'l'];
 const PLANT_KINDS: PlantKind[] = ['broadleaf', 'conifer', 'flower'];
 
 const shape = (v: unknown): PlacedShape | null =>
-  isObj(v) && str(v.id) && SHAPE_KINDS.includes(v.kind as ShapeKind) && num(v.x) && num(v.z) && SIZES.includes(v.size as ShapeSize) && num(v.rot)
+  isObj(v) && str(v.id) && SHAPE_KINDS.includes(v.kind as ShapeKind) && Number.isInteger(v.x) && Number.isInteger(v.z) && inFrame(v.x) && inFrame(v.z) && SIZES.includes(v.size as ShapeSize) && num(v.rot)
     ? { id: v.id, kind: v.kind as ShapeKind, x: v.x, z: v.z, size: v.size as ShapeSize, rot: v.rot } : null;
 const plant = (v: unknown): PlacedPlant | null =>
-  isObj(v) && str(v.id) && PLANT_KINDS.includes(v.kind as PlantKind) && num(v.x) && num(v.z) && num(v.rot) && num(v.scale)
+  isObj(v) && str(v.id) && PLANT_KINDS.includes(v.kind as PlantKind) && inFrame(v.x) && inFrame(v.z) && num(v.rot) && num(v.scale)
     ? { id: v.id, kind: v.kind as PlantKind, x: v.x, z: v.z, rot: v.rot, scale: v.scale } : null;
 const path = (v: unknown): PlacedPath | null =>
-  isObj(v) && str(v.id) && Array.isArray(v.cols) && v.cols.every(num) && v.cols.length > 0 ? { id: v.id, cols: [...(v.cols as number[])] } : null;
+  isObj(v) && str(v.id) && Array.isArray(v.cols) && v.cols.every(colInFrame) && v.cols.length > 0 ? { id: v.id, cols: [...(v.cols as number[])] } : null;
 const building = (v: unknown): PlacedBuilding | null =>
-  isObj(v) && str(v.id) && str(v.designId) && num(v.x) && num(v.z) && num(v.rot) && num(v.placedAt)
+  isObj(v) && str(v.id) && str(v.designId) && Number.isInteger(v.x) && Number.isInteger(v.z) && inFrame(v.x) && inFrame(v.z) && num(v.rot) && num(v.placedAt)
     ? { id: v.id, designId: v.designId, x: v.x, z: v.z, rot: v.rot, placedAt: v.placedAt } : null;
 const resident = (v: unknown): ResidentState | null =>
-  isObj(v) && num(v.id) && str(v.species) && v.species in SPECIES && str(v.name) && num(v.x) && num(v.z) && (v.homeId === null || str(v.homeId))
+  isObj(v) && num(v.id) && str(v.species) && Object.hasOwn(SPECIES, v.species) && str(v.name) && Number.isInteger(v.x) && Number.isInteger(v.z) && (v.x === -1 || inFrame(v.x)) && (v.z === -1 || inFrame(v.z)) && (v.homeId === null || str(v.homeId))
     ? { id: v.id, species: v.species as Species, name: v.name, x: v.x, z: v.z, homeId: v.homeId as string | null } : null;
 const time = (v: unknown): TimeSetting =>
   isObj(v) && num(v.hour) && v.hour >= 0 && v.hour < 24 && [0, 1, 2, 3].includes(v.season as number) && typeof v.running === 'boolean' && typeof v.real === 'boolean'

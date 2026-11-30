@@ -54,7 +54,7 @@ export class Interact {
   private selected: Selected | null = null;
   private moving = false;
   private start: { x: number; z: number } | null = null; // 道の始まり
-  private stroke: GardenState | null = null; // ブラシのなぞり中の状態
+  private stroke: GardenState | null = null; // ブラシのなぞりを始める前の状態
   private down: { x: number; y: number } | null = null;
   private hoverCol: { x: number; z: number } | null = null;
   private bar = document.createElement('div');
@@ -63,7 +63,8 @@ export class Interact {
     const el = d.scene.renderer.domElement;
     el.addEventListener('pointermove', (e) => this.onMove(e));
     el.addEventListener('pointerdown', (e) => this.onDown(e));
-    el.addEventListener('pointerup', (e) => this.onUp(e));
+    // 画面の外や棚の上で指を離しても、なぞりを終える
+    window.addEventListener('pointerup', (e) => this.onUp(e));
     window.addEventListener('keydown', (e) => this.onKey(e));
     this.bar.className = 'actions panel';
     this.bar.hidden = true;
@@ -92,6 +93,7 @@ export class Interact {
   private onMove(e: PointerEvent) {
     if (this.mode !== 'build') return;
     this.hoverCol = this.colAt(e);
+    if (this.stroke && e.buttons === 0) this.endStroke();
     if (this.stroke && this.hoverCol) this.brush(this.hoverCol);
     this.refreshGhost();
   }
@@ -102,6 +104,7 @@ export class Interact {
     if (this.mode === 'build' && this.handler?.drag) {
       const c = this.colAt(e);
       this.stroke = this.d.history.current;
+      this.d.scene.renderer.domElement.setPointerCapture?.(e.pointerId);
       if (c) this.brush(c);
     }
   }
@@ -110,11 +113,7 @@ export class Interact {
     if (e.button !== 0 || !this.down) return;
     const click = Math.hypot(e.clientX - this.down.x, e.clientY - this.down.y) < 6;
     this.down = null;
-    if (this.stroke) {
-      if (this.stroke !== this.d.history.current) { this.d.history.push(this.stroke); this.d.changed(); }
-      this.stroke = null;
-      return;
-    }
+    if (this.stroke) { this.endStroke(); return; }
     if (!click || this.mode !== 'build') return;
     const c = this.colAt(e);
     const w = this.d.world();
@@ -142,15 +141,21 @@ export class Interact {
     this.select(this.hitAt(g, c.x + c.z * FRAME));
   }
 
+  /** なぞりの間は今の状態に植え足していき、終わった時に「始める前の状態」から 1 手として積む */
   private brush(c: { x: number; z: number }) {
     const tool = this.d.shelf.current, h = this.handler, w = this.d.world();
     if (!tool || !h || !w || !this.stroke) return;
-    const next = h.place(tool, c.x, c.z, this.rot, this.stroke, w, null);
+    const next = h.place(tool, c.x, c.z, this.rot, this.d.history.current, w, null);
     if (next) {
-      this.stroke = next;
       this.d.history.replace(next);
       this.d.changed();
     }
+  }
+
+  private endStroke() {
+    const base = this.stroke;
+    this.stroke = null;
+    if (base && base.plants !== this.d.history.current.plants) this.d.history.pushFrom(base, this.d.history.current);
   }
 
   private onKey(e: KeyboardEvent) {
@@ -221,7 +226,9 @@ export class Interact {
       const p = this.placeable(this.selected.kind)!, ctr = p.center(g, this.selected.id);
       if (ctr) {
         const dx = c.x - Math.floor(ctr.x), dz = c.z - Math.floor(ctr.z);
-        gh.show(p.cols(g, this.selected.id).map((k) => k + dx + dz * FRAME), w.heights, 'ok');
+        // 動かした先に置けるかを試して、置けなければ赤
+        const ok = !!p.move(g, this.selected.id, c.x, c.z, w);
+        gh.show(p.cols(g, this.selected.id).map((k) => k + dx + dz * FRAME), w.heights, ok ? 'ok' : 'bad');
       }
       return;
     }

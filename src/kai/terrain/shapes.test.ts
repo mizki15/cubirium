@@ -101,4 +101,13 @@ describe('地形の形', () => {
     expect(applyShapes(w, [], seededRand)).toEqual({ trees: [], flowers: [] });
     expect(w.voxels).toEqual(before);
   });
+
+  it('森・花畑は、物のある列（建物・道・植えた木）に木や花を生やさない', () => {
+    const w = flatWorld();
+    const blocked = new Set<number>();
+    for (let z = CZ - 3; z <= CZ + 3; z++) for (let x = CX - 3; x <= CX + 3; x++) blocked.add(col(x, z));
+    const r = applyShapes(w, [shape({ kind: 'forest', size: 'l' }), shape({ id: 'f', kind: 'flowerField', size: 'l' })], seededRand, blocked);
+    expect(r.trees.length + r.flowers.length).toBeGreaterThan(0);
+    for (const p of [...r.trees, ...r.flowers]) expect(blocked.has(col(Math.floor(p.x), Math.floor(p.z)))).toBe(false);
+  });
 });

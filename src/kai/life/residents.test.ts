@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { emptyEnv } from '../../eco/environment';
 import type { BuildingCharacter } from '../../build/character';
 import type { ResidentState } from '../state';
-import { MAX_RESIDENTS, onHouseRemoved, pickMoveIn } from './residents';
+import { MAX_RESIDENTS, housesToMoveInto, onHouseRemoved, pickMoveIn } from './residents';
 
 const house: BuildingCharacter = { areas: { wood: 30 }, glass: 0, totalArea: 30, footprint: 9, height: 4, volume: 30, nature: 4, light: 0, size: 2 };
 const site = { water: false, forest: false, meadow: true, wetland: false, high: false };
@@ -30,5 +30,12 @@ describe('住人の引っ越し', () => {
     expect(moved.find((x) => x.id === 1)!.homeId).toBe('c'); // b には住人がいるので、空いている c へ
     expect(moved.find((x) => x.id === 3)!.homeId).toBeNull(); // 空き家が無くなったので家なし
     expect(moved.find((x) => x.id === 2)!.homeId).toBe('b');
+  });
+
+  it('引っ越しは家ごとに一度だけ（取り消し・やり直しで同じ家が戻っても、住人がいれば来ない）', () => {
+    const done = new Set(['a']);
+    expect(housesToMoveInto(['a', 'b', 'c'], [r(1, 'b')], done)).toEqual(['c']);
+    expect(done.has('c')).toBe(true);
+    expect(housesToMoveInto(['c'], [], done)).toEqual([]);
   });
 });

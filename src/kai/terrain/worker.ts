@@ -7,7 +7,7 @@ import type { DetailModel } from '../../world/plotBuild';
 import { buildGarden, buildModels, type GardenBuild } from './build';
 import type { PlacedShape } from './shapes';
 
-export interface BuildRequest { type: 'build'; gen: number; seed: number; shapes: PlacedShape[] }
+export interface BuildRequest { type: 'build'; gen: number; seed: number; shapes: PlacedShape[]; blocked: number[] }
 export interface BuildResult extends GardenBuild { type: 'built'; gen: number; models?: DetailModel[] }
 
 let sentModels = false;

@@ -21,7 +21,7 @@ const STREAM_HALF = 1.5;
 
 export const SHAPE_NAMES: Record<ShapeKind, string> = { pond: '池', hill: '丘', stream: '小川', flowerField: '花畑', forest: '森' };
 
-const changesGround = (k: ShapeKind) => k === 'pond' || k === 'hill' || k === 'stream';
+export const changesGround = (k: ShapeKind) => k === 'pond' || k === 'hill' || k === 'stream';
 
 /** 形の中心から列 (x, z) までの距離（小川は帯の芯からの距離） */
 function distance(s: PlacedShape, x: number, z: number): number {
@@ -111,14 +111,14 @@ function applyGround(w: World, s: PlacedShape) {
   }
 }
 
-function applyPlants(w: World, s: PlacedShape, rand: () => number, out: { trees: Placement[]; flowers: Placement[] }) {
+function applyPlants(w: World, s: PlacedShape, rand: () => number, out: { trees: Placement[]; flowers: Placement[] }, blocked: ReadonlySet<number>) {
   const NN = w.size * w.size;
   const treeCols = new Set<number>();
   for (const c of footprint(s)) {
     const x = c % FRAME, z = Math.floor(c / FRAME);
     const h = w.heights[c];
     const r1 = rand(), r2 = rand(), r3 = rand(), r4 = rand();
-    if (h < WATER_LEVEL || !w.walkable[c] || !isOpenCol(w.plots, x, z) || w.voxels[c + (h - 1) * NN] !== GRASS) continue;
+    if (h < WATER_LEVEL || !w.walkable[c] || blocked.has(c) || !isOpenCol(w.plots, x, z) || w.voxels[c + (h - 1) * NN] !== GRASS) continue;
     if (s.kind === 'flowerField') {
       if (r1 < 1 / 3) out.flowers.push({ variant: Math.floor(r2 * 3), x: x + 0.2 + r3 * 0.6, y: h, z: z + 0.2 + r4 * 0.6, rot: r3 * Math.PI * 2, scale: 0.8 + r4 * 0.4 });
     } else if (r1 < 0.28 && ![1, -1, FRAME, -FRAME].some((d) => treeCols.has(c + d))) {
@@ -134,11 +134,11 @@ function applyPlants(w: World, s: PlacedShape, rand: () => number, out: { trees:
  * 形を置いた順に世界へ当てる（voxels・heights・walkable を書き換える）。
  * 花畑と森は地形を変えず、足す木と花を返す
  */
-export function applyShapes(w: World, shapes: readonly PlacedShape[], rand: (key: string) => () => number): { trees: Placement[]; flowers: Placement[] } {
+export function applyShapes(w: World, shapes: readonly PlacedShape[], rand: (key: string) => () => number, blocked: ReadonlySet<number> = new Set()): { trees: Placement[]; flowers: Placement[] } {
   const out = { trees: [] as Placement[], flowers: [] as Placement[] };
   for (const s of shapes) {
     if (changesGround(s.kind)) applyGround(w, s);
-    else applyPlants(w, s, rand(s.id), out);
+    else applyPlants(w, s, rand(s.id), out, blocked);
   }
   return out;
 }

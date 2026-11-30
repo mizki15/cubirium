@@ -65,4 +65,15 @@ describe('保存', () => {
     expect(st.getItem('hakoniwa.renderStyle')).toBe('toon');
     for (let i = 0; i < st.length; i++) { const k = st.key(i)!; expect(k === 'hakoniwa.renderStyle' || k.startsWith('kai:')).toBe(true); }
   });
+
+  it('住人の種類が SPECIES の持ち物の名前（constructor など）や、範囲外の座標・道は捨てる', () => {
+    const g = garden() as unknown as Record<string, unknown>;
+    g.residents = [{ id: 1, species: 'constructor', name: 'x', x: 1, z: 1, homeId: null }, { id: 2, species: 'toString', name: 'y', x: 1, z: 1, homeId: null }, { id: 3, species: 'fox', name: 'z', x: 1.5, z: 99999, homeId: null }];
+    g.paths = [{ id: 'p', cols: [1, -5] }, { id: 'q', cols: [2.5] }, { id: 'ok', cols: [3, 4] }];
+    g.shapes = [{ id: 's', kind: 'hill', x: 1e9, z: 1, size: 'm', rot: 0 }];
+    const loaded = loadGarden(memStore({ 'kai:garden': JSON.stringify({ v: 1, garden: g }) }))!;
+    expect(loaded.residents).toEqual([]);
+    expect(loaded.paths.map((p) => p.id)).toEqual(['ok']);
+    expect(loaded.shapes).toEqual([]);
+  });
 });

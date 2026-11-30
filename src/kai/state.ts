@@ -96,6 +96,17 @@ export class History {
     this.now = next;
   }
 
+  /**
+   * 途中を replace で進めた操作（ブラシのなぞり）を、始める前の状態 base から 1 手として積む。
+   * 取り消すと base に戻る（住人と時刻は今のまま）
+   */
+  pushFrom(base: GardenState, next: GardenState) {
+    this.past.push(base);
+    if (this.past.length > HISTORY_MAX) this.past.shift();
+    this.future = [];
+    this.now = next;
+  }
+
   /** 記録せずに今の状態を差し替える（住人の動き・時刻など） */
   replace(next: GardenState) { this.now = next; }
 

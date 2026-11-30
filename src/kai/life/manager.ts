@@ -16,7 +16,7 @@ import type { Placement, World, WorldData } from '../../world/terrain';
 import type { GardenState, History, ResidentState } from '../state';
 import { characterOf, footprintOf } from '../buildings';
 import { visitorWeight } from './weights';
-import { onHouseRemoved, pickMoveIn } from './residents';
+import { housesToMoveInto, onHouseRemoved, pickMoveIn } from './residents';
 
 /** 同時にいる訪問者の上限 */
 export const MAX_VISITORS = 6;
@@ -41,6 +41,8 @@ export class LifeManager {
   private envCache: EnvCounts = emptyEnv();
   private houses: House[] = [];
   private knownHouses: Set<string> | null = null;
+  /** 引っ越しを起こし終えた家 */
+  private movedInto = new Set<string>();
   private pending: { houseId: string; at: number }[] = [];
   private animals = new Map<number, Animal>();
   private visitors: Visitor[] = [];
@@ -87,10 +89,11 @@ export class LifeManager {
 
     // 家の出入り：初めての sync で見えている家は前からある家（引っ越しは起きない）
     const ids = new Set(this.houses.map((h) => h.id));
-    if (!this.knownHouses) this.knownHouses = ids;
+    if (!this.knownHouses) { this.knownHouses = ids; for (const id of ids) this.movedInto.add(id); }
     else {
       const now = Date.now();
-      for (const h of g.buildings) if (!this.knownHouses.has(h.id) && now - h.placedAt < 60_000) this.pending.push({ houseId: h.id, at: performance.now() + 2000 + Math.random() * 3000 });
+      const fresh = g.buildings.filter((h) => !this.knownHouses!.has(h.id) && now - h.placedAt < 60_000).map((h) => h.id);
+      for (const id of housesToMoveInto(fresh, g.residents, this.movedInto)) this.pending.push({ houseId: id, at: performance.now() + 2000 + Math.random() * 3000 });
       let residents = g.residents;
       for (const id of this.knownHouses) if (!ids.has(id)) residents = onHouseRemoved(id, residents, [...ids]);
       if (residents !== g.residents) this.d.history.replace({ ...this.d.history.current, residents });
@@ -154,6 +157,7 @@ export class LifeManager {
     const h = this.houses.find((x) => x.id === houseId), w = this.world, input = this.input;
     if (!h || !w || !input) return;
     const g = this.d.history.current;
+    if (g.residents.some((r) => r.homeId === houseId)) return;
     const site = houseSite(input, h.cols);
     const sp = pickMoveIn({ character: h.character, site }, g.residents, this.envCache, Math.random);
     const at = this.nearHouse(h);
