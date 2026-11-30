@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>箱庭・改</title>
+  </head>
+  <body>
+    <main id="stage"><div id="app"></div></main>
+    <div id="ui"></div>
+    <!-- ファイルを直接開いた時（file://）は TypeScript を読めないので、開き方を出す -->
+    <script>
+      if (location.protocol === 'file:') document.body.insertAdjacentHTML('beforeend',
+        '<p style="margin:24px;font-size:15px;line-height:1.8">このページは開発サーバーで開いてください。<br>' +
+        '<code>npm run dev</code> を動かしてから、<code>http://localhost:5175/kai.html</code> を開きます。</p>');
+    </script>
+    <script type="module" src="/src/kai/main.ts"></script>
+  </body>
+</html>
