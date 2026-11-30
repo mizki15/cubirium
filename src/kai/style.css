@@ -2,3 +2,20 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #cfe3f2; fon
 #stage, #app { position: fixed; inset: 0; }
 #ui { position: fixed; inset: 0; pointer-events: none; }
 #ui > * { pointer-events: auto; }
+.panel { background: rgba(255, 255, 255, 0.82); backdrop-filter: blur(8px); border-radius: 14px; box-shadow: 0 4px 18px rgba(30, 50, 70, 0.18); padding: 8px; }
+.panel button { font: inherit; font-size: 14px; border: 0; border-radius: 10px; padding: 6px 10px; margin: 2px; background: #eef3f7; color: #1f2933; cursor: pointer; }
+.panel button:hover { background: #dde8f1; }
+.panel button.on { background: #3d7fb8; color: #fff; }
+.modes { position: absolute; top: 12px; right: 12px; }
+.shelf { position: absolute; left: 50%; bottom: 12px; transform: translateX(-50%); max-width: calc(100vw - 24px); }
+.shelf .tabs { display: flex; gap: 2px; border-bottom: 1px solid #dfe6ec; padding-bottom: 4px; margin-bottom: 6px; }
+.shelf .items { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; min-height: 40px; }
+.shelf .sizes { margin-left: 12px; padding-left: 8px; border-left: 1px solid #dfe6ec; }
+.hint { font-size: 12px; color: #5d6b78; margin-left: 8px; }
+.clock { position: absolute; left: 12px; top: 12px; font-size: 13px; }
+.clock > div { display: flex; align-items: center; gap: 2px; }
+.clock input[type=range] { width: 170px; }
+.clock .time { font-variant-numeric: tabular-nums; min-width: 3.2em; }
+.clock label { margin-left: 6px; font-size: 12px; }
+.actions { position: absolute; transform: translate(-50%, -100%); white-space: nowrap; }
+body.night .panel { background: rgba(30, 40, 56, 0.78); color: #e6edf3; }

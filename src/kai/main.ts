@@ -6,29 +6,47 @@ import * as THREE from 'three/webgpu';
 import { createScene } from './scene';
 import { TerrainView } from './view/terrainView';
 import { FRAME, PLOT, START_PLOT, plotRect } from '../world/plots';
+import type { WorldData } from '../world/terrain';
 import type { BuildRequest, BuildResult } from './terrain/worker';
 import { History, newGarden, type GardenState } from './state';
 import { loadGarden, saveGarden } from './save';
 import { U } from '../render/materials';
 import { advance } from './clock';
 import { applyLook } from './look';
+import { Shelf } from './ui/shelf';
+import { ClockDial } from './ui/clockDial';
+import { Ghost } from './ui/ghost';
+import { Interact } from './ui/interact';
+import { createModeSwitch } from './ui/modes';
+import { shapePlaceable, shapeTool } from './placeShapes';
 
 async function start() {
   const app = document.getElementById('app')!;
+  const ui = document.getElementById('ui')!;
   const s = await createScene(app);
   const view = new TerrainView();
   s.garden.add(view.group);
 
-  const worker = new Worker(new URL('./terrain/worker.ts', import.meta.url), { type: 'module' });
   const history = new History(loadGarden() ?? newGarden(Math.floor(Math.random() * 2 ** 31)));
+  let world: WorldData | null = null;
+  /** 地形が作り直された時（建物・道・生き物の高さを合わせる） */
+  const onWorld: ((w: WorldData) => void)[] = [];
+  /** 状態が変わった時（置いた物の見た目を合わせる） */
+  const onGarden: ((g: GardenState) => void)[] = [];
+
+  const worker = new Worker(new URL('./terrain/worker.ts', import.meta.url), { type: 'module' });
   let gen = 0;
   let framed = false;
   worker.onmessage = (ev: MessageEvent<BuildResult>) => {
     const r = ev.data;
     if (r.type !== 'built' || r.gen !== gen) return; // 古い依頼の返事は捨てる
     if (r.models) view.setModels(r.models);
+    world = r.world;
     view.setTerrain(r.world, r.chunks);
     view.setDecor(r.world.size, r.trees, r.flowers);
+    for (const f of onWorld) f(r.world);
+    for (const f of onGarden) f(history.current);
+    interact.refreshGhost();
     if (!framed) {
       framed = true;
       const pr = plotRect(START_PLOT);
@@ -39,34 +57,41 @@ async function start() {
   let builtKey = '';
   const rebuild = (g: GardenState) => {
     const key = JSON.stringify([g.seed, g.shapes]);
-    if (key === builtKey) return;
+    if (key === builtKey) return false;
     builtKey = key;
     worker.postMessage({ type: 'build', gen: ++gen, seed: g.seed, shapes: g.shapes } satisfies BuildRequest);
+    return true;
   };
   // 変更から 1 秒まとめて保存する
   let saveTimer = 0;
   const changed = () => {
-    rebuild(history.current);
+    const g = history.current;
+    // 地形が変わらない変更は、すぐ見た目に反映する（変わる時は作り直しの返事で）
+    if (!rebuild(g)) for (const f of onGarden) f(g);
     clearTimeout(saveTimer);
     saveTimer = window.setTimeout(() => saveGarden(history.current), 1000);
   };
   rebuild(history.current);
-  // 仮：丘を足すボタン（Task 7 で棚に置き換える）
-  const tmp = document.createElement('button');
-  tmp.textContent = '仮：丘を足す';
-  tmp.style.cssText = 'position:fixed;top:12px;left:12px';
-  tmp.onclick = () => {
-    const pr = plotRect(START_PLOT), g = history.current;
-    history.push({ ...g, shapes: [...g.shapes, { id: `h${Date.now()}`, kind: 'hill', size: 'l', rot: 0, x: pr.x0 + 16 + Math.floor(Math.random() * 32), z: pr.z0 + 16 + Math.floor(Math.random() * 32) }] });
-    changed();
-  };
-  document.getElementById('ui')!.append(tmp);
+
+  // ---- 画面 ----
+  const ghost = new Ghost();
+  s.scene.add(ghost.mesh);
+  const shelf = new Shelf();
+  const dial = new ClockDial(() => history.current.time, (time) => { history.replace({ ...history.current, time }); saveGarden(history.current); dial.refresh(); });
+  const interact = new Interact({
+    scene: s, history, world: () => world, ghost, shelf, uiRoot: ui, changed,
+    placeables: [shapePlaceable],
+    tools: { shape: shapeTool },
+  });
+  const modes = createModeSwitch((m) => { interact.setMode(m); shelf.el.hidden = m !== 'build'; });
+  ui.append(modes.el, shelf.el, dial.el);
+  modes.set('view');
 
   // 開発用：コンソールから状態を見る・変える
-  Object.assign(window as unknown as Record<string, unknown>, { __kai: { history, changed } });
+  Object.assign(window as unknown as Record<string, unknown>, { __kai: { history, changed, interact } });
 
   const timer = new THREE.Timer();
-  let timeSaveT = 0;
+  let timeSaveT = 0, dialT = 0;
   s.renderer.setAnimationLoop(() => {
     timer.update();
     const dt = Math.min(0.1, timer.getDelta());
@@ -77,8 +102,11 @@ async function start() {
     if (time !== g.time) history.replace({ ...g, time });
     timeSaveT += dt;
     if (timeSaveT > 30) { timeSaveT = 0; saveGarden(history.current); }
+    dialT += dt;
+    if (dialT > 0.5) { dialT = 0; dial.refresh(); }
     applyLook(history.current.time, s);
     view.showFlowers(history.current.time.season !== 3);
+    interact.placeBar();
     s.render(dt);
   });
 }

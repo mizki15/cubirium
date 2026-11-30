@@ -1,0 +1,23 @@
+/**
+ * 「眺める」と「つくる」の切り替え（画面の右上）
+ */
+export type Mode = 'view' | 'build';
+
+export function createModeSwitch(onChange: (m: Mode) => void) {
+  const el = document.createElement('div');
+  el.className = 'modes panel';
+  const mk = (m: Mode, label: string) => {
+    const b = document.createElement('button');
+    b.textContent = label;
+    b.onclick = () => set(m);
+    return b;
+  };
+  const view = mk('view', '👀 眺める'), build = mk('build', '🛠 つくる');
+  el.append(view, build);
+  const set = (m: Mode) => {
+    view.classList.toggle('on', m === 'view');
+    build.classList.toggle('on', m === 'build');
+    onChange(m);
+  };
+  return { el, set };
+}

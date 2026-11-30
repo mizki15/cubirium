@@ -1,0 +1,252 @@
+/**
+ * つくるモードの操作：道具で置く、置いた物を選んで動かす・回す・片付ける、取り消し。
+ * 物の種類ごとの決まりは Placeable（選ぶ・動かす）と ToolHandler（置く）に分け、ここは手順だけを持つ
+ */
+import * as THREE from 'three/webgpu';
+import { FRAME } from '../../world/plots';
+import type { WorldData } from '../../world/terrain';
+import type { GardenState, History } from '../state';
+import type { KaiScene } from '../scene';
+import { pickColumn } from './pick';
+import type { Ghost } from './ghost';
+import type { Shelf, Tool } from './shelf';
+
+export type ObjKind = 'building' | 'plant' | 'path' | 'shape';
+export interface Selected { kind: ObjKind; id: string }
+
+/** 置いた物の種類ごとの決まり（選ぶ・動かす・回す・片付ける） */
+export interface Placeable {
+  kind: ObjKind;
+  /** その列にある物の id（無ければ null） */
+  hit(g: GardenState, col: number): string | null;
+  cols(g: GardenState, id: string): number[];
+  center(g: GardenState, id: string): { x: number; z: number } | null;
+  move(g: GardenState, id: string, x: number, z: number, w: WorldData): GardenState | null;
+  rotate(g: GardenState, id: string, w: WorldData): GardenState | null;
+  remove(g: GardenState, id: string): GardenState;
+}
+
+/** 道具の決まり（置く） */
+export interface ToolHandler {
+  preview(tool: Tool, x: number, z: number, rot: number, g: GardenState, w: WorldData, start: { x: number; z: number } | null): { cols: number[]; ok: boolean };
+  place(tool: Tool, x: number, z: number, rot: number, g: GardenState, w: WorldData, start: { x: number; z: number } | null): GardenState | null;
+  /** ドラッグで続けて置く（木と花のブラシ） */
+  drag?: boolean;
+  /** 2 回のクリックで置く（道） */
+  twoPoint?: boolean;
+}
+
+export interface InteractDeps {
+  scene: KaiScene;
+  history: History;
+  world: () => WorldData | null;
+  ghost: Ghost;
+  shelf: Shelf;
+  placeables: Placeable[];
+  tools: Partial<Record<Tool['kind'], ToolHandler>>;
+  changed: () => void;
+  uiRoot: HTMLElement;
+}
+
+export class Interact {
+  mode: 'view' | 'build' = 'view';
+  private rot = 0;
+  private selected: Selected | null = null;
+  private moving = false;
+  private start: { x: number; z: number } | null = null; // 道の始まり
+  private stroke: GardenState | null = null; // ブラシのなぞり中の状態
+  private down: { x: number; y: number } | null = null;
+  private hoverCol: { x: number; z: number } | null = null;
+  private bar = document.createElement('div');
+
+  constructor(private d: InteractDeps) {
+    const el = d.scene.renderer.domElement;
+    el.addEventListener('pointermove', (e) => this.onMove(e));
+    el.addEventListener('pointerdown', (e) => this.onDown(e));
+    el.addEventListener('pointerup', (e) => this.onUp(e));
+    window.addEventListener('keydown', (e) => this.onKey(e));
+    this.bar.className = 'actions panel';
+    this.bar.hidden = true;
+    const b = (label: string, f: () => void) => { const x = document.createElement('button'); x.textContent = label; x.onclick = f; return x; };
+    this.bar.append(b('✋ 動かす', () => { this.moving = true; this.bar.hidden = true; }), b('↻ 回す', () => this.rotateSelected()), b('🗑 片付ける', () => this.removeSelected()));
+    d.uiRoot.append(this.bar);
+    d.shelf.onTool = () => { this.select(null); this.start = null; this.refreshGhost(); this.syncControls(); };
+  }
+
+  setMode(m: 'view' | 'build') {
+    this.mode = m;
+    if (m === 'view') { this.d.shelf.setTool(null); this.select(null); }
+    this.refreshGhost();
+  }
+
+  private get handler() { const t = this.d.shelf.current; return t ? this.d.tools[t.kind] ?? null : null; }
+
+  /** ブラシの間は、左ドラッグでカメラを回さない */
+  private syncControls() { this.d.scene.controls.enabled = !(this.mode === 'build' && this.handler?.drag); }
+
+  private colAt(e: PointerEvent) {
+    const w = this.d.world();
+    return w ? pickColumn(e, this.d.scene.renderer.domElement, this.d.scene.camera, w.heights) : null;
+  }
+
+  private onMove(e: PointerEvent) {
+    if (this.mode !== 'build') return;
+    this.hoverCol = this.colAt(e);
+    if (this.stroke && this.hoverCol) this.brush(this.hoverCol);
+    this.refreshGhost();
+  }
+
+  private onDown(e: PointerEvent) {
+    if (e.button !== 0) return;
+    this.down = { x: e.clientX, y: e.clientY };
+    if (this.mode === 'build' && this.handler?.drag) {
+      const c = this.colAt(e);
+      this.stroke = this.d.history.current;
+      if (c) this.brush(c);
+    }
+  }
+
+  private onUp(e: PointerEvent) {
+    if (e.button !== 0 || !this.down) return;
+    const click = Math.hypot(e.clientX - this.down.x, e.clientY - this.down.y) < 6;
+    this.down = null;
+    if (this.stroke) {
+      if (this.stroke !== this.d.history.current) { this.d.history.push(this.stroke); this.d.changed(); }
+      this.stroke = null;
+      return;
+    }
+    if (!click || this.mode !== 'build') return;
+    const c = this.colAt(e);
+    const w = this.d.world();
+    if (!c || !w) return;
+    const g = this.d.history.current;
+    if (this.moving && this.selected) {
+      const p = this.placeable(this.selected.kind);
+      const next = p?.move(g, this.selected.id, c.x, c.z, w);
+      if (next) this.commit(next);
+      this.moving = false;
+      this.bar.hidden = false;
+      this.refreshGhost();
+      return;
+    }
+    const tool = this.d.shelf.current, h = this.handler;
+    if (tool && h) {
+      if (h.twoPoint && !this.start) { this.start = c; this.refreshGhost(); return; }
+      const next = h.place(tool, c.x, c.z, this.rot, g, w, this.start);
+      this.start = null;
+      if (next) this.commit(next);
+      this.refreshGhost();
+      return;
+    }
+    // 道具を持っていない時は、物を選ぶ
+    this.select(this.hitAt(g, c.x + c.z * FRAME));
+  }
+
+  private brush(c: { x: number; z: number }) {
+    const tool = this.d.shelf.current, h = this.handler, w = this.d.world();
+    if (!tool || !h || !w || !this.stroke) return;
+    const next = h.place(tool, c.x, c.z, this.rot, this.stroke, w, null);
+    if (next) {
+      this.stroke = next;
+      this.d.history.replace(next);
+      this.d.changed();
+    }
+  }
+
+  private onKey(e: KeyboardEvent) {
+    if ((e.target as HTMLElement)?.closest?.('input, textarea')) return;
+    const mod = e.ctrlKey || e.metaKey;
+    if (mod && e.key.toLowerCase() === 'z' && !e.shiftKey) { e.preventDefault(); if (this.d.history.undo()) this.afterHistory(); return; }
+    if (mod && (e.key.toLowerCase() === 'y' || (e.key.toLowerCase() === 'z' && e.shiftKey))) { e.preventDefault(); if (this.d.history.redo()) this.afterHistory(); return; }
+    if (this.mode !== 'build') return;
+    if (e.key === 'r' || e.key === 'R') {
+      if (this.selected && !this.moving) this.rotateSelected();
+      else { this.rot = (this.rot + 1) % 4; this.refreshGhost(); }
+    }
+    if (e.key === 'Escape') { this.start = null; this.moving = false; this.d.shelf.setTool(null); this.select(null); }
+    if ((e.key === 'Delete' || e.key === 'Backspace') && this.selected) this.removeSelected();
+  }
+
+  private afterHistory() {
+    if (this.selected && !this.placeable(this.selected.kind)?.center(this.d.history.current, this.selected.id)) this.select(null);
+    this.d.changed();
+    this.refreshGhost();
+  }
+
+  private commit(next: GardenState) {
+    this.d.history.push(next);
+    this.d.changed();
+  }
+
+  private placeable(k: ObjKind) { return this.d.placeables.find((p) => p.kind === k); }
+
+  /** 列にある物を、建物 → 植物 → 道 → 地形の形の順に探す */
+  private hitAt(g: GardenState, col: number): Selected | null {
+    for (const k of ['building', 'plant', 'path', 'shape'] as ObjKind[]) {
+      const id = this.placeable(k)?.hit(g, col);
+      if (id) return { kind: k, id };
+    }
+    return null;
+  }
+
+  select(s: Selected | null) {
+    this.selected = s;
+    this.moving = false;
+    this.bar.hidden = !s;
+    this.refreshGhost();
+  }
+
+  private rotateSelected() {
+    const w = this.d.world();
+    if (!this.selected || !w) return;
+    const next = this.placeable(this.selected.kind)?.rotate(this.d.history.current, this.selected.id, w);
+    if (next) this.commit(next);
+    this.refreshGhost();
+  }
+
+  private removeSelected() {
+    if (!this.selected) return;
+    const p = this.placeable(this.selected.kind);
+    if (p) this.commit(p.remove(this.d.history.current, this.selected.id));
+    this.select(null);
+  }
+
+  /** 見本と、選んだ物の操作の位置を合わせる（変化のたびと毎フレーム） */
+  refreshGhost() {
+    const w = this.d.world(), g = this.d.history.current, gh = this.d.ghost;
+    if (!w || this.mode !== 'build') { gh.hide(); this.bar.hidden = true; return; }
+    const tool = this.d.shelf.current, h = this.handler, c = this.hoverCol;
+    if (this.moving && this.selected && c) {
+      // 動かす先：選んだ物の範囲を、カーソルの位置へずらして見せる
+      const p = this.placeable(this.selected.kind)!, ctr = p.center(g, this.selected.id);
+      if (ctr) {
+        const dx = c.x - Math.floor(ctr.x), dz = c.z - Math.floor(ctr.z);
+        gh.show(p.cols(g, this.selected.id).map((k) => k + dx + dz * FRAME), w.heights, 'ok');
+      }
+      return;
+    }
+    if (this.selected) {
+      const cols = this.placeable(this.selected.kind)?.cols(g, this.selected.id) ?? [];
+      gh.show(cols, w.heights, 'selected');
+      return;
+    }
+    if (tool && h && c) {
+      const pv = h.preview(tool, c.x, c.z, this.rot, g, w, this.start);
+      gh.show(pv.cols, w.heights, pv.ok ? 'ok' : 'bad');
+      return;
+    }
+    gh.hide();
+  }
+
+  /** 操作の帯を、選んだ物の上に出す */
+  placeBar() {
+    if (!this.selected || this.moving || this.mode !== 'build') return;
+    const ctr = this.placeable(this.selected.kind)?.center(this.d.history.current, this.selected.id), w = this.d.world();
+    if (!ctr || !w) return;
+    const c = Math.floor(ctr.x) + Math.floor(ctr.z) * FRAME;
+    const v = new THREE.Vector3(ctr.x - FRAME / 2, w.heights[c] + 3, ctr.z - FRAME / 2).project(this.d.scene.camera);
+    const r = this.d.scene.renderer.domElement.getBoundingClientRect();
+    this.bar.style.left = `${r.left + ((v.x + 1) / 2) * r.width}px`;
+    this.bar.style.top = `${r.top + ((1 - v.y) / 2) * r.height}px`;
+  }
+}
