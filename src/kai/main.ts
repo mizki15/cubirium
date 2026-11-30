@@ -21,6 +21,9 @@ import { createModeSwitch } from './ui/modes';
 import { shapePlaceable, shapeTool } from './placeShapes';
 import { occupied, plantPlaceable, plantTool } from './brush';
 import { pathPlaceable, pathTool } from './paths';
+import { ShelfStore } from './shelfStore';
+import { BuildingView } from './view/buildingView';
+import { buildingColsOf, buildingPlaceable, buildingTool } from './placeBuildings';
 
 async function start() {
   const app = document.getElementById('app')!;
@@ -81,8 +84,12 @@ async function start() {
     view.setPlants(world.size, world.heights, g.plants);
     view.setPaths(world.size, world.heights, g.paths.flatMap((p) => p.cols));
   });
-  /** 建物の足元の列（Task 9 でつなぐ） */
-  const buildingCols = (_g: GardenState): number[] => [];
+  // 建物
+  const shelfStore = new ShelfStore();
+  const buildingView = new BuildingView(view.buildingMat);
+  s.garden.add(buildingView.group);
+  const buildingCols = (g: GardenState) => buildingColsOf(g, shelfStore);
+  onGarden.push((g) => { if (world) buildingView.sync(g.buildings, (id) => shelfStore.design(id), world, Date.now()); });
 
   // ---- 画面 ----
   const ghost = new Ghost();
@@ -91,15 +98,44 @@ async function start() {
   const dial = new ClockDial(() => history.current.time, (time) => { history.replace({ ...history.current, time }); saveGarden(history.current); dial.refresh(); });
   const interact = new Interact({
     scene: s, history, world: () => world, ghost, shelf, uiRoot: ui, changed,
-    placeables: [shapePlaceable, plantPlaceable(buildingCols), pathPlaceable],
-    tools: { shape: shapeTool, plant: plantTool(buildingCols), path: pathTool((g) => occupied(g, buildingCols)) },
+    placeables: [buildingPlaceable(shelfStore), shapePlaceable, plantPlaceable(buildingCols), pathPlaceable],
+    tools: { building: buildingTool(shelfStore), shape: shapeTool, plant: plantTool(buildingCols), path: pathTool((g) => occupied(g, buildingCols)) },
   });
+  // 建物のタブ：棚の建物を選んで置く。棚から消すと、置いた分も片付ける
+  shelf.renderBuilding = (pane, current) => {
+    pane.replaceChildren();
+    for (const item of shelfStore.items) {
+      const b = document.createElement('button');
+      b.textContent = `🏠 ${item.name}`;
+      if (current?.kind === 'building' && current.designId === item.id) b.classList.add('on');
+      b.onclick = () => shelf.setTool({ kind: 'building', designId: item.id });
+      const x = document.createElement('button');
+      x.textContent = '✕';
+      x.title = '棚から消す（置いた分も片付けます）';
+      x.className = 'small';
+      x.onclick = () => {
+        const g = history.current;
+        if (g.buildings.some((q) => q.designId === item.id)) { history.push({ ...g, buildings: g.buildings.filter((q) => q.designId !== item.id) }); changed(); }
+        shelfStore.remove(item.id);
+        if (current?.kind === 'building' && current.designId === item.id) shelf.setTool(null);
+      };
+      const wrap = document.createElement('span');
+      wrap.className = 'shelfItem';
+      wrap.append(b, x);
+      pane.append(wrap);
+    }
+    pane.append(aiButton);
+  };
+  /** AI に頼むボタン（Task 10 でつなぐ） */
+  const aiButton = document.createElement('button');
+  aiButton.textContent = '✨ AI に頼む';
+  shelfStore.onChange(() => shelf.render());
   const modes = createModeSwitch((m) => { interact.setMode(m); shelf.el.hidden = m !== 'build'; });
   ui.append(modes.el, shelf.el, dial.el);
   modes.set('view');
 
   // 開発用：コンソールから状態を見る・変える
-  Object.assign(window as unknown as Record<string, unknown>, { __kai: { history, changed, interact } });
+  Object.assign(window as unknown as Record<string, unknown>, { __kai: { history, changed, interact, shelfStore, get world() { return world; } } });
 
   const timer = new THREE.Timer();
   let timeSaveT = 0, dialT = 0;
@@ -118,6 +154,7 @@ async function start() {
     applyLook(history.current.time, s);
     view.showFlowers(history.current.time.season !== 3);
     interact.placeBar();
+    buildingView.update(Date.now());
     s.render(dt);
   });
 }

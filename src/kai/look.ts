@@ -6,6 +6,7 @@ import * as THREE from 'three/webgpu';
 import { U, windowGlowAt } from '../render/materials';
 import { WEATHER_PARAMS } from '../weather';
 import { SEASON_COLORS } from '../calendar';
+import { SKY } from '../render/sky';
 import type { KaiScene } from './scene';
 import type { TimeSetting } from './state';
 
@@ -20,4 +21,8 @@ export function applyLook(t: TimeSetting, s: KaiScene): void {
   U.leafColor.value.setHex(SEASON_COLORS[t.season].leaf);
   U.snow.value = t.season === 3 ? 1 : 0;
   s.shadows.update();
+  // 夜はパネルを暗いすりガラスに（明け方・夕方にちらつかないよう幅を持たせる）
+  const night = document.body.classList.contains('night');
+  if (!night && SKY.night.value > 0.65) document.body.classList.add('night');
+  else if (night && SKY.night.value < 0.45) document.body.classList.remove('night');
 }

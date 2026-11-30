@@ -19,3 +19,5 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #cfe3f2; fon
 .clock label { margin-left: 6px; font-size: 12px; }
 .actions { position: absolute; transform: translate(-50%, -100%); white-space: nowrap; }
 body.night .panel { background: rgba(30, 40, 56, 0.78); color: #e6edf3; }
+.shelfItem { display: inline-flex; align-items: center; }
+.panel button.small { padding: 4px 6px; font-size: 11px; margin-left: -2px; background: transparent; color: #7a8794; }

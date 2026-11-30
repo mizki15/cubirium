@@ -23,6 +23,8 @@ export class Shelf {
   private tool: Tool | null = null;
   /** 建物のタブの中身（建物の棚が描く） */
   buildingPane: HTMLElement = document.createElement('div');
+  /** 建物のタブを描く（棚の中身は建物の棚が持つ） */
+  renderBuilding: (pane: HTMLElement, current: Tool | null) => void = () => {};
   onTool: (t: Tool | null) => void = () => {};
 
   constructor() {
@@ -37,6 +39,9 @@ export class Shelf {
     this.onTool(t);
     this.render();
   }
+
+  /** 今のタブを開き直す（建物の棚が変わった時など） */
+  showTab(t: ShelfTab) { this.tab = t; this.render(); }
 
   private btn(label: string, active: boolean, onclick: () => void, title = '') {
     const b = document.createElement('button');
@@ -75,6 +80,7 @@ export class Shelf {
       body.append(this.btn('🛤 土の道', tool?.kind === 'path', () => this.setTool({ kind: 'path' })));
       body.append(hint('始まりと終わりをクリックすると道になります'));
     } else {
+      this.renderBuilding(this.buildingPane, tool);
       body.append(this.buildingPane);
     }
     this.el.append(tabs, body);
