@@ -37,3 +37,4 @@ body.night .panel { background: rgba(30, 40, 56, 0.78); color: #e6edf3; }
 .aiCard .name { font-size: 12px; margin: 4px 0; }
 .aiCard .fix { display: flex; gap: 4px; align-items: center; }
 body.night .aiPanel textarea, body.night .aiPanel input { background: #223; color: #e6edf3; border-color: #445; }
+.tip { position: fixed; padding: 4px 10px; font-size: 13px; pointer-events: none; }

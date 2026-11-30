@@ -47,6 +47,15 @@ export class TerrainView {
     for (const m of models) if (m.kind === 'tree') this.treeGeos[m.variant] = toGeometry(m.mesh);
   }
 
+  /** 木の形（鳥がとまる高さ・広がり）。今の版の game/controller.ts の treeShape と同じ */
+  treeShape(p: Placement) {
+    const geo = this.treeGeos[p.variant];
+    if (!geo) return null;
+    if (!geo.boundingBox) geo.computeBoundingBox();
+    const b = geo.boundingBox!;
+    return { ground: p.y, top: p.y + b.max.y * p.scale, radius: b.max.x * p.scale, trunk: 0.65 * p.scale };
+  }
+
   /** 地形を入れ替える */
   setTerrain(w: WorldData, chunks: ChunkMesh[]) {
     this.typeTex?.dispose();

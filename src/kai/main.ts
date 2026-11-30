@@ -25,6 +25,10 @@ import { ShelfStore } from './shelfStore';
 import { BuildingView } from './view/buildingView';
 import { buildingColsOf, buildingPlaceable, buildingTool } from './placeBuildings';
 import { AiPanel, thumbFor } from './ui/aiPanel';
+import { LifeManager } from './life/manager';
+import { Fireflies } from '../creatures/fireflies';
+import { SKY } from '../render/sky';
+import type { Placement } from '../world/terrain';
 
 async function start() {
   const app = document.getElementById('app')!;
@@ -35,6 +39,8 @@ async function start() {
 
   const history = new History(loadGarden() ?? newGarden(Math.floor(Math.random() * 2 ** 31)));
   let world: WorldData | null = null;
+  /** 地形のワーカーが作った木と花（生き物のすみかに使う） */
+  let genDecor: { trees: Placement[]; flowers: Placement[] } = { trees: [], flowers: [] };
   /** 地形が作り直された時（建物・道・生き物の高さを合わせる） */
   const onWorld: ((w: WorldData) => void)[] = [];
   /** 状態が変わった時（置いた物の見た目を合わせる） */
@@ -48,6 +54,7 @@ async function start() {
     if (r.type !== 'built' || r.gen !== gen) return; // 古い依頼の返事は捨てる
     if (r.models) view.setModels(r.models);
     world = r.world;
+    genDecor = { trees: r.trees, flowers: r.flowers };
     view.setTerrain(r.world, r.chunks);
     view.setDecor(r.world.size, r.trees, r.flowers);
     for (const f of onWorld) f(r.world);
@@ -91,6 +98,14 @@ async function start() {
   s.garden.add(buildingView.group);
   const buildingCols = (g: GardenState) => buildingColsOf(g, shelfStore);
   onGarden.push((g) => { if (world) buildingView.sync(g.buildings, (id) => shelfStore.design(id), world, Date.now()); });
+
+  // 生き物
+  const fireflies = new Fireflies();
+  s.scene.add(fireflies.mesh);
+  const lifeGroup = new THREE.Group();
+  s.garden.add(lifeGroup);
+  const life = new LifeManager({ group: lifeGroup, history, design: (id) => shelfStore.design(id), treeShape: (p) => view.treeShape(p), fireflies });
+  onGarden.push((g) => { if (world) life.sync(g, world, genDecor); });
 
   // ---- 画面 ----
   const ghost = new Ghost();
@@ -143,8 +158,25 @@ async function start() {
   ui.append(modes.el, shelf.el, dial.el);
   modes.set('view');
 
+  // 生き物にカーソルを合わせると、名前と一言
+  const tip = document.createElement('div');
+  tip.className = 'tip panel';
+  tip.hidden = true;
+  ui.append(tip);
+  const tipRay = new THREE.Raycaster();
+  const tipNdc = new THREE.Vector2();
+  s.renderer.domElement.addEventListener('pointermove', (e) => {
+    const r = s.renderer.domElement.getBoundingClientRect();
+    tipNdc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
+    tipRay.setFromCamera(tipNdc, s.camera);
+    const hit = tipRay.intersectObject(lifeGroup, true)[0];
+    const text = life.hoverText(hit?.object ?? null);
+    tip.hidden = !text;
+    if (text) { tip.textContent = text; tip.style.left = `${e.clientX + 14}px`; tip.style.top = `${e.clientY + 10}px`; }
+  });
+
   // 開発用：コンソールから状態を見る・変える
-  Object.assign(window as unknown as Record<string, unknown>, { __kai: { history, changed, interact, shelfStore, get world() { return world; } } });
+  Object.assign(window as unknown as Record<string, unknown>, { __kai: { history, changed, interact, shelfStore, life, get world() { return world; } } });
 
   const timer = new THREE.Timer();
   let timeSaveT = 0, dialT = 0;
@@ -164,6 +196,10 @@ async function start() {
     view.showFlowers(history.current.time.season !== 3);
     interact.placeBar();
     buildingView.update(Date.now());
+    const t = history.current.time;
+    life.update(dt, t.hour, t.season);
+    // ホタル：夜・春〜秋（夏が一番多い）
+    fireflies.update(timer.getElapsed(), Math.max(0, (SKY.night.value - 0.6) / 0.4) * [0.4, 1, 0.35, 0][t.season]);
     s.render(dt);
   });
 }
