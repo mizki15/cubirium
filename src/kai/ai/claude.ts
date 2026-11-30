@@ -3,7 +3,9 @@
  * API キーはプレイヤーの端末にだけ置き、Anthropic の API へ直接送る
  */
 import Anthropic from '@anthropic-ai/sdk';
-import { buildFixPrompt, buildPrompt } from '../../build/aiPrompt';
+import { buildFixPrompt } from '../../build/aiPrompt';
+import { kaiPrompt } from './prompt';
+import { KAI_LIMITS } from '../buildShape';
 import { parseBuilding, type BuildingDesign } from '../../build/geoParse';
 
 export const MODEL = 'claude-opus-5-5';
@@ -52,7 +54,7 @@ async function make(client: Anthropic, prompt: string, name: string): Promise<Ai
     for (let attempt = 0; attempt < 2; attempt++) {
       const text = await ask(client, turns);
       if (text === null) return { ok: false, reason: 'refused' };
-      const r = parseBuilding(text);
+      const r = parseBuilding(text, KAI_LIMITS);
       if (r.ok) return { ok: true, design: { ...r.design, name }, source: text };
       turns.push({ role: 'assistant', content: text }, { role: 'user', content: buildFixPrompt(r.issues) });
     }
@@ -65,12 +67,12 @@ async function make(client: Anthropic, prompt: string, name: string): Promise<Ai
 /** 棚に出す名前（作ってほしいものの最初の 16 文字） */
 const nameOf = (idea: string) => { const t = idea.trim().replace(/\s+/g, ' '); return t.length > 16 ? `${t.slice(0, 16)}…` : t || '名前のない建物'; };
 
-export const makeOne = (client: Anthropic, idea: string) => make(client, buildPrompt(idea), nameOf(idea));
+export const makeOne = (client: Anthropic, idea: string) => make(client, kaiPrompt(idea), nameOf(idea));
 
 export const makeThree = (client: Anthropic, idea: string) => Promise.all([0, 1, 2].map(() => makeOne(client, idea)));
 
 /** 言葉での手直し：元の JSON と頼みを渡し、新しい案として返す（元は残す） */
 export function refine(client: Anthropic, source: string, request: string): Promise<AiResult> {
   const idea = `Start from the existing building below and change it as follows (keep everything else the same): ${request.trim()}\n\nExisting building JSON:\n${source}`;
-  return make(client, buildPrompt(idea), nameOf(request));
+  return make(client, kaiPrompt(idea), nameOf(request));
 }

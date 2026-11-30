@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { loadGarden, loadShelf, saveGarden, saveShelf, type ShelfItem } from './save';
 import { newGarden, type GardenState } from './state';
+import { parseBuilding } from '../build/geoParse';
+import { KAI_LIMITS } from './buildShape';
 
 /** localStorage の代わり */
 function memStore(init: Record<string, string> = {}): Storage {
@@ -75,5 +77,17 @@ describe('保存', () => {
     expect(loaded.residents).toEqual([]);
     expect(loaded.paths.map((p) => p.id)).toEqual(['ok']);
     expect(loaded.shapes).toEqual([]);
+  });
+
+  it('部品が 512 を超える大きな建物も、元の JSON から読み直して欠けない', () => {
+    const cubes = Array.from({ length: 600 }, (_, i) => ({ origin: [-160 + (i % 20) * 16, 0, -160 + Math.floor(i / 20) * 8], size: [16, 16, 8] }));
+    const source = JSON.stringify({ format_version: '1.12.0', 'minecraft:geometry': [{ description: { identifier: 'geometry.big' }, bones: [{ name: 'stone', pivot: [0, 0, 0], cubes }] }] });
+    const r = parseBuilding(source, KAI_LIMITS);
+    if (!r.ok) throw new Error('parse');
+    const st = memStore();
+    saveShelf([{ id: r.design.id, name: '大きな家', design: r.design, source }], st);
+    const shelf = loadShelf(st);
+    expect(shelf[0].design.cubes.length).toBe(600);
+    expect(shelf[0].name).toBe('大きな家');
   });
 });

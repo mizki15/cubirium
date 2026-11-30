@@ -3,7 +3,8 @@
  * 読めない項目は捨て、全体が読めなければ null（新しい箱庭で始める）
  */
 import { SPECIES, type Species } from '../creatures/animals';
-import { sanitizeDesign, type BuildingDesign } from '../build/geoParse';
+import { parseBuilding, sanitizeDesign, type BuildingDesign } from '../build/geoParse';
+import { KAI_LIMITS } from './buildShape';
 import type { PlacedShape, ShapeKind, ShapeSize } from './terrain/shapes';
 import type { GardenState, PlacedBuilding, PlacedPath, PlacedPlant, PlantKind, ResidentState, TimeSetting } from './state';
 
@@ -81,7 +82,9 @@ export function loadShelf(store: Storage = localStorage): ShelfItem[] {
   try {
     return list(JSON.parse(store.getItem(SHELF_KEY) ?? '[]'), (v) => {
       if (!isObj(v) || !str(v.id) || !str(v.name)) return null;
-      const design = sanitizeDesign(v.design);
+      // 元の JSON があれば、改の上限で読み直す（今の版の sanitizeDesign は部品を 512 で切るため）
+      const parsed = str(v.source) ? parseBuilding(v.source, KAI_LIMITS) : null;
+      const design = parsed?.ok ? parsed.design : sanitizeDesign(v.design);
       return design ? { id: v.id, name: v.name, design, ...(str(v.prompt) ? { prompt: v.prompt } : {}), ...(str(v.source) ? { source: v.source } : {}) } : null;
     });
   } catch {

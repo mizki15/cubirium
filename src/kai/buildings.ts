@@ -2,11 +2,10 @@
  * 建物を置く（設計書 5.3）：タダで、数秒の組み上げ演出で建つ。
  * 足元・組み上げの順は今の版の build/placement.ts・build/construction.ts を使う
  */
-import { footprintCols, type Rot } from '../build/placement';
 import { buildOrder } from '../build/construction';
 import { buildingCharacter, type BuildingCharacter } from '../build/character';
 import type { BuildingDesign } from '../build/geoParse';
-import { FRAME } from '../world/plots';
+import { groundCols } from './buildShape';
 
 /** 組み上げ演出の長さ（ミリ秒） */
 export const buildAnimMs = (cubes: number) => Math.min(8000, 3000 + 20 * cubes);
@@ -21,8 +20,9 @@ export function cubesShown(d: Pick<BuildingDesign, 'cubes'>, elapsedMs: number):
 /** 下から組む順に並べた直方体（見えている数ぶんを先頭から使う） */
 export const orderedCubes = (d: BuildingDesign) => buildOrder(d);
 
+/** 建物の足元（地面に着いている部品が乗る列。当たり判定・歩けない列・足元の高さ） */
 export function footprintOf(d: BuildingDesign, x: number, z: number, rot: number): number[] {
-  return footprintCols(d, (((rot % 4) + 4) % 4) as Rot, x, z, FRAME);
+  return groundCols(d, x, z, rot);
 }
 
 /** 足元の高さの差の上限 */

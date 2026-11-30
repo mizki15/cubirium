@@ -2,7 +2,9 @@
  * AI に建物を頼む窓（建物タブの「✨ AI に頼む」。設計書 5.2）。
  * API キーがあればアプリの中で 3 案を作って選ぶ。無ければ今の版と同じコピペの流れ
  */
-import { buildFixPrompt, buildPrompt } from '../../build/aiPrompt';
+import { buildFixPrompt } from '../../build/aiPrompt';
+import { kaiPrompt } from '../ai/prompt';
+import { KAI_LIMITS } from '../buildShape';
 import { buildBuildingMesh } from '../../build/geoMesh';
 import { parseBuilding, type BuildingDesign } from '../../build/geoParse';
 import { thumbOf } from '../../ui/thumb';
@@ -117,7 +119,7 @@ export class AiPanel {
     let fixText = '';
     copy.onclick = async () => {
       if (!idea.value.trim()) { status.textContent = '作ってほしいものを書いてください'; return; }
-      await navigator.clipboard.writeText(buildPrompt(idea.value));
+      await navigator.clipboard.writeText(kaiPrompt(idea.value));
       status.textContent = 'コピーしました。ChatGPT や Claude などに貼って頼み、返事を下に貼ってください';
     };
     copyFix.onclick = async () => { await navigator.clipboard.writeText(fixText); status.textContent = 'コピーしました。同じ会話に貼って直してもらってください'; };
@@ -127,7 +129,7 @@ export class AiPanel {
       t = window.setTimeout(() => {
         const text = paste.value;
         if (!text.trim()) { result.replaceChildren(); copyFix.hidden = true; return; }
-        const r = parseBuilding(text);
+        const r = parseBuilding(text, KAI_LIMITS);
         if (r.ok) {
           const name = idea.value.trim().slice(0, 16) || r.design.name;
           copyFix.hidden = true;

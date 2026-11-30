@@ -6,6 +6,7 @@ import type { GardenState, PlacedBuilding } from './state';
 import type { ShelfStore } from './shelfStore';
 import type { Placeable, ToolHandler } from './ui/interact';
 import { canPlaceBuilding, footprintOf } from './buildings';
+import { outlineCols } from './buildShape';
 import { occupied } from './brush';
 import { newId } from './placeShapes';
 
@@ -48,7 +49,8 @@ export function buildingPlaceable(shelf: ShelfStore): Placeable {
   return {
     kind: 'building',
     hit(g, col) {
-      for (const b of g.buildings) { const d = shelf.design(b.designId); if (d && footprintOf(d, b.x, b.z, b.rot).includes(col)) return b.id; }
+      // 選ぶ時は外形（屋根の張り出しも含む）で当てる
+      for (const b of g.buildings) { const d = shelf.design(b.designId); if (d && outlineCols(d, b.x, b.z, b.rot).includes(col)) return b.id; }
       return null;
     },
     cols: (g, id) => { const b = find(g, id), d = b && shelf.design(b.designId); return b && d ? footprintOf(d, b.x, b.z, b.rot) : []; },
