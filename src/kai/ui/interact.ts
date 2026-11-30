@@ -74,6 +74,9 @@ export class Interact {
     d.shelf.onTool = () => { this.select(null); this.start = null; this.refreshGhost(); this.syncControls(); };
   }
 
+  /** Esc で手放すもの（道具・選択・動かす途中・道の始まり）を持っているか */
+  busy(): boolean { return this.mode === 'build' && !!(this.d.shelf.current || this.selected || this.moving || this.start); }
+
   setMode(m: 'view' | 'build') {
     this.mode = m;
     if (m === 'view') { this.d.shelf.setTool(null); this.select(null); }

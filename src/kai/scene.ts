@@ -9,6 +9,7 @@ import { createPost } from '../render/post';
 import { createDaylight, type Daylight } from '../render/daylight';
 import { createShadowSystem, type ShadowSystem } from '../render/shadows';
 import { SKY, createSkyNode } from '../render/sky';
+import type { GraphicsSpec } from './graphics';
 
 export interface KaiScene {
   renderer: THREE.WebGPURenderer;
@@ -24,6 +25,8 @@ export interface KaiScene {
   render(dt: number): void;
   /** カメラを箱庭の中心 (cx, cz) と広さ extent に合わせて置き直す */
   frame(cx: number, cz: number, extent: number): void;
+  /** グラフィックの設定を当てる（解像度・後処理・影・空。材質は TerrainView が持つ） */
+  setGraphics(g: GraphicsSpec): void;
 }
 
 export async function createScene(app: HTMLElement): Promise<KaiScene> {
@@ -40,7 +43,9 @@ export async function createScene(app: HTMLElement): Promise<KaiScene> {
   app.appendChild(renderer.domElement);
 
   const scene = new THREE.Scene();
-  scene.backgroundNode = createSkyNode();
+  const skies: { full?: ReturnType<typeof createSkyNode>; lite?: ReturnType<typeof createSkyNode> } = {};
+  scene.backgroundNode = skies.full = createSkyNode();
+  let spec: GraphicsSpec | null = null;
   const uFogNear = uniform(200), uFogFar = uniform(800);
   scene.fogNode = fog(SKY.horizon, rangeFogFactor(uFogNear, uFogFar).mul(0.55));
 
@@ -57,7 +62,7 @@ export async function createScene(app: HTMLElement): Promise<KaiScene> {
 
   const daylight = createDaylight(scene);
   const shadows = createShadowSystem(scene, daylight.sun);
-  const post = createPost(renderer, scene, camera, { toon: () => false, sceneScale: () => 1 });
+  const post = createPost(renderer, scene, camera, { toon: () => spec?.toon ?? false, sceneScale: () => spec?.sceneScale ?? 1 });
 
   const garden = new THREE.Group();
   scene.add(garden);
@@ -97,5 +102,17 @@ export async function createScene(app: HTMLElement): Promise<KaiScene> {
     if (app.clientWidth > 0 && app.clientHeight > 0) post.pipeline.render();
   };
 
-  return { renderer, scene, camera, controls, daylight, shadows, post, garden, render, frame };
+  const setGraphics = (g: GraphicsSpec) => {
+    spec = g;
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, g.maxPixelRatio));
+    fit();
+    post.effects.ao = g.ao; post.effects.dof = g.dof; post.effects.bloom = g.bloom;
+    shadows.setMapSize(g.shadow);
+    // トゥーン・低は影の描き直しを 4 フレームに 1 回（今の版のトゥーン・軽と同じ）
+    shadows.schedule.interval = g.toonLite ? 4 : 1;
+    scene.backgroundNode = g.toonLite ? (skies.lite ??= createSkyNode(true)) : (skies.full ??= createSkyNode());
+    post.update(true);
+  };
+
+  return { renderer, scene, camera, controls, daylight, shadows, post, garden, render, frame, setGraphics };
 }

@@ -38,3 +38,18 @@ body.night .panel { background: rgba(30, 40, 56, 0.78); color: #e6edf3; }
 .aiCard .fix { display: flex; gap: 4px; align-items: center; }
 body.night .aiPanel textarea, body.night .aiPanel input { background: #223; color: #e6edf3; border-color: #445; }
 .tip { position: fixed; padding: 4px 10px; font-size: 13px; pointer-events: none; }
+.menus:empty { display: none; }
+.menus { position: absolute; inset: 0; display: grid; place-items: center; background: rgba(20, 30, 45, 0.25); }
+body.title .menus { background: linear-gradient(to bottom, rgba(255,255,255,0) 40%, rgba(20,30,45,0.25)); }
+body.title #ui > :not(.menus) { display: none !important; }
+.menuBox { min-width: 300px; max-width: min(560px, calc(100vw - 32px)); max-height: calc(100vh - 48px); overflow: auto; padding: 22px 26px; display: flex; flex-direction: column; gap: 6px; }
+.menuBox h1 { margin: 0; font-size: 34px; letter-spacing: 0.1em; text-align: center; }
+.menuBox h2 { margin: 0 0 6px; font-size: 20px; }
+.menuBox h3 { margin: 10px 0 2px; font-size: 14px; }
+.menuBox .sub { margin: 0 0 12px; text-align: center; color: #5d6b78; }
+.menuBox > button { font-size: 16px; padding: 10px; }
+.menuBox .choices { display: flex; flex-wrap: wrap; gap: 2px; }
+.menuBox .keyRow { display: flex; gap: 4px; }
+.menuBox input { flex: 1; font: inherit; border: 1px solid #cfd9e2; border-radius: 8px; padding: 6px 8px; }
+.menuBox dt { font-weight: bold; margin-top: 8px; }
+.menuBox dd { margin: 2px 0 0 0; font-size: 14px; line-height: 1.6; }

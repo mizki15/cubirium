@@ -6,7 +6,20 @@ import * as THREE from 'three/webgpu';
 import type { MeshData } from '../../world/mesher';
 import type { ChunkMesh, DetailModel } from '../../world/plotBuild';
 import type { Placement, WorldData } from '../../world/terrain';
-import { U, createDetailMaterial, createTerrainMaterial, createWaterMaterial, type SurfaceMaterial } from '../../render/materials';
+import { U, createDetailMaterial, createTerrainMaterial, createToonWaterMaterial, createWaterMaterial, type SurfaceMaterial } from '../../render/materials';
+import type { GraphicsSpec } from '../graphics';
+
+interface Style { toon: boolean; toonLite: boolean; lite: boolean }
+/** 描き方ごとの材質（今の版の src/main.ts の makeMats と同じ） */
+function makeMats(st: Style) {
+  const c = st.toonLite ? 1 : 3;
+  return {
+    waterMat: (st.toon ? createToonWaterMaterial() : createWaterMaterial()) as THREE.Material,
+    detailMat: createDetailMaterial(0, { toon: st.toon, cloudOctaves: c }) as THREE.Material,
+    flowerMat: createDetailMaterial(0.12, { toon: st.toon, far: st.toonLite ? 90 : 0, cloudOctaves: c }) as THREE.Material,
+    buildingMat: createDetailMaterial(0, { sway: false, windows: true, toon: st.toon, cloudOctaves: c }) as THREE.Material,
+  };
+}
 import { buildLowPolyFlower } from '../../creatures/flowers';
 import { buildPathTile } from '../../game/paths';
 import type { PlacedPlant } from '../state';
@@ -28,10 +41,15 @@ export function toGeometry(m: MeshData) {
 
 export class TerrainView {
   readonly group = new THREE.Group();
-  readonly waterMat = createWaterMaterial();
-  readonly detailMat = createDetailMaterial(0);
-  readonly flowerMat = createDetailMaterial(0.12);
-  readonly buildingMat = createDetailMaterial(0, { sway: false, windows: true });
+  private style: Style = { toon: false, toonLite: false, lite: false };
+  private mats = makeMats(this.style);
+  get waterMat() { return this.mats.waterMat; }
+  get detailMat() { return this.mats.detailMat; }
+  get flowerMat() { return this.mats.flowerMat; }
+  get buildingMat() { return this.mats.buildingMat; }
+  /** 材質が替わった時（建物の描画が受け取る） */
+  onMaterials: () => void = () => {};
+  private dims: { size: number; height: number } | null = null;
   private terrainMat: SurfaceMaterial | null = null;
   private typeTex: THREE.Data3DTexture | null = null;
   private treeGeos: THREE.BufferGeometry[] = [];
@@ -67,7 +85,8 @@ export class TerrainView {
     tex.needsUpdate = true;
     this.typeTex = tex;
     this.terrainMat?.dispose();
-    this.terrainMat = createTerrainMaterial(tex, w.size, w.height);
+    this.dims = { size: w.size, height: w.height };
+    this.terrainMat = createTerrainMaterial(tex, w.size, w.height, this.style.lite, this.style.toon, this.style.toonLite);
     U.waterLevel.value = w.waterLevel;
     U.worldSize.value = w.size;
     U.detail.value = 4;
@@ -150,6 +169,22 @@ export class TerrainView {
   }
 
   private flowersOn = true;
+  /** グラフィックの設定に合わせて、材質を作り直して差し替える（地形は作り直さない） */
+  setGraphics(g: GraphicsSpec) {
+    const st = { toon: g.toon, toonLite: g.toonLite, lite: g.lite };
+    if (st.toon === this.style.toon && st.toonLite === this.style.toonLite && st.lite === this.style.lite) return;
+    this.style = st;
+    const old = this.mats, next = makeMats(st);
+    this.mats = next;
+    const oldTerrain = this.terrainMat;
+    if (this.typeTex && this.dims) this.terrainMat = createTerrainMaterial(this.typeTex, this.dims.size, this.dims.height, st.lite, st.toon, st.toonLite);
+    const swap = new Map<THREE.Material, THREE.Material>([[old.waterMat, next.waterMat], [old.detailMat, next.detailMat], [old.flowerMat, next.flowerMat], [old.buildingMat, next.buildingMat]]);
+    if (oldTerrain && this.terrainMat && oldTerrain !== this.terrainMat) swap.set(oldTerrain, this.terrainMat);
+    this.group.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh && swap.has(m.material as THREE.Material)) m.material = swap.get(m.material as THREE.Material)!; });
+    this.onMaterials();
+    for (const m of swap.keys()) m.dispose();
+  }
+
   /** 冬は花を隠す */
   showFlowers(on: boolean) {
     if (on === this.flowersOn) return;

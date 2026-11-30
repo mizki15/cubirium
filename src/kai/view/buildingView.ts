@@ -18,6 +18,12 @@ export class BuildingView {
 
   constructor(private mat: THREE.Material) {}
 
+  /** 材質を差し替える（グラフィックの設定が変わった時） */
+  setMaterial(m: THREE.Material) {
+    this.mat = m;
+    for (const e of this.entries.values()) e.mesh.material = m;
+  }
+
   private fullGeo(d: BuildingDesign) {
     let g = this.geos.get(d.id);
     if (!g) { g = toGeometry(buildBuildingMesh(d)); this.geos.set(d.id, g); }

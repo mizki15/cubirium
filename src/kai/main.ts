@@ -29,6 +29,8 @@ import { LifeManager } from './life/manager';
 import { Fireflies } from '../creatures/fireflies';
 import { SKY } from '../render/sky';
 import type { Placement } from '../world/terrain';
+import { GRAPHICS, GRAPHICS_KEY, loadGraphics, type GraphicsId } from './graphics';
+import { Menus } from './ui/menus';
 
 async function start() {
   const app = document.getElementById('app')!;
@@ -38,7 +40,8 @@ async function start() {
   s.garden.add(view.group);
 
   const shelfStore = new ShelfStore();
-  const history = new History(loadGarden() ?? newGarden(Math.floor(Math.random() * 2 ** 31)));
+  const saved = loadGarden();
+  const history = new History(saved ?? newGarden(Math.floor(Math.random() * 2 ** 31)));
   let world: WorldData | null = null;
   /** 地形のワーカーが作った木と花（生き物のすみかに使う） */
   let genDecor: { trees: Placement[]; flowers: Placement[] } = { trees: [], flowers: [] };
@@ -98,6 +101,7 @@ async function start() {
   });
   // 建物
   const buildingView = new BuildingView(view.buildingMat);
+  view.onMaterials = () => buildingView.setMaterial(view.buildingMat);
   s.garden.add(buildingView.group);
   const buildingCols = (g: GardenState) => buildingColsOf(g, shelfStore);
   onGarden.push((g) => { if (world) buildingView.sync(g.buildings, (id) => shelfStore.design(id), world, Date.now()); });
@@ -178,8 +182,49 @@ async function start() {
     if (text) { tip.textContent = text; tip.style.left = `${e.clientX + 14}px`; tip.style.top = `${e.clientY + 10}px`; }
   });
 
+  // グラフィックの設定（WebGL2 やスマホは「中」から）
+  const backendIsWebGPU = !!(s.renderer.backend as { isWebGPUBackend?: boolean }).isWebGPUBackend;
+  const light = !backendIsWebGPU || (navigator.maxTouchPoints > 0 && Math.min(screen.width, screen.height) < 820);
+  let graphics: GraphicsId = loadGraphics(localStorage, light);
+  const applyGraphics = (g: GraphicsId) => {
+    graphics = g;
+    localStorage.setItem(GRAPHICS_KEY, g);
+    s.setGraphics(GRAPHICS[g]);
+    view.setGraphics(GRAPHICS[g]);
+  };
+  applyGraphics(graphics);
+
+  // タイトル画面と Esc のメニュー
+  s.controls.autoRotateSpeed = 0.6;
+  const menus = new Menus({
+    hasSave: saved !== null,
+    newGarden: () => {
+      clearTimeout(saveTimer);
+      saveGarden(newGarden(Math.floor(Math.random() * 2 ** 31)));
+      sessionStorage.setItem('kai:skipTitle', '1');
+      location.reload();
+    },
+    graphics: () => graphics,
+    setGraphics: applyGraphics,
+    onTitle: (shown) => {
+      s.controls.autoRotate = shown;
+      if (shown) { modes.set('view'); aiPanel.close(); }
+    },
+  });
+  ui.append(menus.root);
+  window.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape') return;
+    if (menus.open) { menus.toggleEsc(); e.stopImmediatePropagation(); return; }
+    if (!aiPanel.root.hidden) { aiPanel.close(); e.stopImmediatePropagation(); return; }
+    if (interact.busy()) return; // 道具・選択を手放すのが先
+    menus.toggleEsc();
+    e.stopImmediatePropagation();
+  }, { capture: true });
+  if (sessionStorage.getItem('kai:skipTitle')) sessionStorage.removeItem('kai:skipTitle');
+  else menus.showTitle();
+
   // 開発用：コンソールから状態を見る・変える
-  Object.assign(window as unknown as Record<string, unknown>, { __kai: { history, changed, interact, shelfStore, life, get world() { return world; } } });
+  Object.assign(window as unknown as Record<string, unknown>, { __kai: { history, changed, interact, shelfStore, life, menus, applyGraphics, get world() { return world; } } });
 
   const timer = new THREE.Timer();
   let timeSaveT = 0, dialT = 0;
