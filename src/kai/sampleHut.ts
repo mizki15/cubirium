@@ -4,7 +4,8 @@
  */
 import { parseBuilding, type BuildingDesign } from '../build/geoParse';
 
-const JSON_TEXT = `{
+/** 見本の小屋の元の JSON（言葉で手直しを頼む時に渡す） */
+export const SAMPLE_SOURCE = `{
   "format_version": "1.12.0",
   "minecraft:geometry": [{
     "description": { "identifier": "geometry.small_hut" },
@@ -26,7 +27,7 @@ const JSON_TEXT = `{
 }`;
 
 export const SAMPLE_HUT: BuildingDesign = (() => {
-  const r = parseBuilding(JSON_TEXT);
+  const r = parseBuilding(SAMPLE_SOURCE);
   if (!r.ok) throw new Error('見本の小屋が読めません');
   return { ...r.design, name: '見本の小屋' };
 })();

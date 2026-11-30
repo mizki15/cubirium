@@ -24,6 +24,7 @@ import { pathPlaceable, pathTool } from './paths';
 import { ShelfStore } from './shelfStore';
 import { BuildingView } from './view/buildingView';
 import { buildingColsOf, buildingPlaceable, buildingTool } from './placeBuildings';
+import { AiPanel, thumbFor } from './ui/aiPanel';
 
 async function start() {
   const app = document.getElementById('app')!;
@@ -106,7 +107,11 @@ async function start() {
     pane.replaceChildren();
     for (const item of shelfStore.items) {
       const b = document.createElement('button');
-      b.textContent = `🏠 ${item.name}`;
+      const img = document.createElement('img');
+      img.src = thumbFor(item.design, 40);
+      img.alt = '';
+      b.append(img, item.name);
+      b.className = 'withThumb';
       if (current?.kind === 'building' && current.designId === item.id) b.classList.add('on');
       b.onclick = () => shelf.setTool({ kind: 'building', designId: item.id });
       const x = document.createElement('button');
@@ -126,9 +131,13 @@ async function start() {
     }
     pane.append(aiButton);
   };
-  /** AI に頼むボタン（Task 10 でつなぐ） */
+  // AI に頼む窓
+  const aiPanel = new AiPanel(shelfStore);
+  aiPanel.onPlace = (id) => { shelf.showTab('building'); shelf.setTool({ kind: 'building', designId: id }); };
+  ui.append(aiPanel.root);
   const aiButton = document.createElement('button');
   aiButton.textContent = '✨ AI に頼む';
+  aiButton.onclick = () => aiPanel.open();
   shelfStore.onChange(() => shelf.render());
   const modes = createModeSwitch((m) => { interact.setMode(m); shelf.el.hidden = m !== 'build'; });
   ui.append(modes.el, shelf.el, dial.el);

@@ -3,7 +3,7 @@
  */
 import type { BuildingDesign } from '../build/geoParse';
 import { loadShelf, saveShelf, type ShelfItem } from './save';
-import { SAMPLE_HUT } from './sampleHut';
+import { SAMPLE_HUT, SAMPLE_SOURCE } from './sampleHut';
 
 export class ShelfStore {
   items: ShelfItem[];
@@ -11,7 +11,7 @@ export class ShelfStore {
 
   constructor(private store: Storage = localStorage) {
     this.items = loadShelf(store);
-    if (!this.items.length) this.items = [{ id: SAMPLE_HUT.id, name: SAMPLE_HUT.name, design: SAMPLE_HUT }];
+    if (!this.items.length) this.items = [{ id: SAMPLE_HUT.id, name: SAMPLE_HUT.name, design: SAMPLE_HUT, source: SAMPLE_SOURCE }];
   }
 
   onChange(f: () => void) { this.listeners.push(f); }
@@ -21,10 +21,10 @@ export class ShelfStore {
   design(id: string): BuildingDesign | undefined { return this.get(id)?.design; }
 
   /** 棚に入れる（同じ形はひとつだけ）。入れた（または既にあった）項目を返す */
-  add(design: BuildingDesign, prompt?: string): ShelfItem {
+  add(design: BuildingDesign, extra: { prompt?: string; source?: string } = {}): ShelfItem {
     const had = this.get(design.id);
     if (had) return had;
-    const item: ShelfItem = { id: design.id, name: design.name, design, ...(prompt ? { prompt } : {}) };
+    const item: ShelfItem = { id: design.id, name: design.name, design, ...extra };
     this.items = [item, ...this.items];
     this.changed();
     return item;

@@ -15,6 +15,7 @@
     "electron:build": "tsc --noEmit && vite build --mode electron && electron-builder --win portable"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.15.0",
     "three": "^0.187.0"
   },
   "devDependencies": {

@@ -1,0 +1,148 @@
+/**
+ * AI に建物を頼む窓（建物タブの「✨ AI に頼む」。設計書 5.2）。
+ * API キーがあればアプリの中で 3 案を作って選ぶ。無ければ今の版と同じコピペの流れ
+ */
+import { buildFixPrompt, buildPrompt } from '../../build/aiPrompt';
+import { buildBuildingMesh } from '../../build/geoMesh';
+import { parseBuilding, type BuildingDesign } from '../../build/geoParse';
+import { thumbOf } from '../../ui/thumb';
+import { toGeometry } from '../view/terrainView';
+import { AI_MESSAGES, clientFor, makeThree, refine, type AiResult } from '../ai/claude';
+import type { ShelfStore } from '../shelfStore';
+
+export const KEY_STORAGE = 'kai:apiKey';
+
+export const thumbFor = (d: BuildingDesign, size = 96) => thumbOf(`kai:${d.id}:${size}`, () => toGeometry(buildBuildingMesh(d)), { size });
+
+function el<K extends keyof HTMLElementTagNameMap>(tag: K, props: Record<string, unknown> = {}, ...kids: (Node | string)[]): HTMLElementTagNameMap[K] {
+  const e = document.createElement(tag);
+  Object.assign(e, props);
+  e.append(...kids);
+  return e;
+}
+
+export class AiPanel {
+  readonly root = el('div', { className: 'aiPanel panel' });
+  /** 選んだ建物を置く（窓を閉じて、建物の道具にする） */
+  onPlace: (designId: string) => void = () => {};
+
+  constructor(private shelf: ShelfStore, private store: Storage = localStorage) {
+    this.root.hidden = true;
+  }
+
+  open() { this.root.hidden = false; this.render(); }
+  close() { this.root.hidden = true; }
+
+  private get key() { return this.store.getItem(KEY_STORAGE) ?? ''; }
+
+  private render() {
+    this.root.replaceChildren(
+      el('div', { className: 'aiHead' }, el('b', {}, '✨ AI に建物を頼む'), el('button', { textContent: '✕', className: 'small', onclick: () => this.close() })),
+      this.key ? this.inApp() : this.copyPaste(),
+      this.keyBox(),
+    );
+  }
+
+  /** API キーの欄 */
+  private keyBox() {
+    const input = el('input', { type: 'password', placeholder: 'sk-ant-…', value: this.key });
+    const save = el('button', { textContent: this.key ? 'キーを変える' : 'キーを入れる', onclick: () => {
+      const v = input.value.trim();
+      if (v) this.store.setItem(KEY_STORAGE, v); else this.store.removeItem(KEY_STORAGE);
+      this.render();
+    } });
+    const forget = el('button', { textContent: 'キーを消す', onclick: () => { this.store.removeItem(KEY_STORAGE); this.render(); } });
+    return el('details', { className: 'keyBox', open: !this.key },
+      el('summary', {}, this.key ? 'API キー（入っています）' : 'API キーを入れると、アプリの中で作れます'),
+      el('div', {}, input, save, ...(this.key ? [forget] : [])),
+      el('p', { className: 'hint' }, 'キーはこの端末にだけ保存し、Anthropic 以外には送りません。利用料はキーの持ち主にかかります。'));
+  }
+
+  /** アプリの中で：言葉 → 3 案 → 選ぶ。選んだ案は言葉で手直しできる */
+  private inApp() {
+    const idea = el('textarea', { rows: 2, placeholder: '作ってほしいもの（例：赤い屋根の小さなパン屋）' });
+    const status = el('p', { className: 'hint' });
+    const results = el('div', { className: 'aiResults' });
+    const go = el('button', { textContent: '3 案つくる', className: 'primary' });
+    go.onclick = async () => {
+      if (!idea.value.trim()) { status.textContent = '作ってほしいものを書いてください'; return; }
+      go.disabled = true;
+      status.textContent = '作っています…（1 分ほどかかることがあります）';
+      results.replaceChildren(...[0, 1, 2].map(() => el('div', { className: 'aiCard busy' }, '⏳')));
+      const rs = await makeThree(clientFor(this.key), idea.value);
+      go.disabled = false;
+      this.showResults(rs, results, status, idea.value);
+    };
+    return el('div', {}, idea, go, status, results);
+  }
+
+  private showResults(rs: AiResult[], box: HTMLElement, status: HTMLElement, prompt: string) {
+    const good = rs.filter((r): r is Extract<AiResult, { ok: true }> => r.ok);
+    status.textContent = good.length ? '気に入ったものを選んでください' : AI_MESSAGES[rs.find((r) => !r.ok)?.reason ?? 'invalid'];
+    box.replaceChildren(...rs.map((r) => (r.ok ? this.card(r.design, r.source, prompt, status) : el('div', { className: 'aiCard fail' }, AI_MESSAGES[r.reason]))));
+  }
+
+  /** 案のカード：見本の絵、棚に入れる・置く、言葉で直す */
+  private card(d: BuildingDesign, source: string, prompt: string, status: HTMLElement): HTMLElement {
+    const keep = () => this.shelf.add(d, { prompt, source });
+    const fix = el('input', { placeholder: '言葉で直す（例：屋根を青く）' });
+    const fixBtn = el('button', { textContent: '直す' });
+    const card = el('div', { className: 'aiCard' },
+      el('img', { src: thumbFor(d), alt: d.name }),
+      el('div', { className: 'name' }, `${d.name}（${d.cubes.length} 個の部品）`),
+      el('div', {}, el('button', { textContent: '棚に入れる', onclick: () => { keep(); status.textContent = `「${d.name}」を棚に入れました`; } }),
+        el('button', { textContent: '置く', className: 'primary', onclick: () => { const it = keep(); this.close(); this.onPlace(it.id); } })),
+      el('div', { className: 'fix' }, fix, fixBtn));
+    fixBtn.onclick = async () => {
+      if (!fix.value.trim()) return;
+      fixBtn.disabled = true;
+      status.textContent = '直しています…';
+      const r = await refine(clientFor(this.key), source, fix.value);
+      fixBtn.disabled = false;
+      if (!r.ok) { status.textContent = AI_MESSAGES[r.reason]; return; }
+      status.textContent = '直した案を足しました（元の案も残っています）';
+      card.after(this.card(r.design, r.source, `${prompt} / ${fix.value}`, status));
+    };
+    return card;
+  }
+
+  /** キーが無い時：頼む文をコピー → 外の AI → 返事を貼る */
+  private copyPaste() {
+    const idea = el('textarea', { rows: 2, placeholder: '作ってほしいもの（例：赤い屋根の小さなパン屋）' });
+    const copy = el('button', { textContent: '① AI に頼む文をコピー' });
+    const paste = el('textarea', { rows: 4, placeholder: '② AI の返事をここに貼る' });
+    const status = el('p', { className: 'hint' });
+    const result = el('div', { className: 'aiResults' });
+    const copyFix = el('button', { textContent: '③ AI に直してもらう文をコピー', hidden: true });
+    let fixText = '';
+    copy.onclick = async () => {
+      if (!idea.value.trim()) { status.textContent = '作ってほしいものを書いてください'; return; }
+      await navigator.clipboard.writeText(buildPrompt(idea.value));
+      status.textContent = 'コピーしました。ChatGPT や Claude などに貼って頼み、返事を下に貼ってください';
+    };
+    copyFix.onclick = async () => { await navigator.clipboard.writeText(fixText); status.textContent = 'コピーしました。同じ会話に貼って直してもらってください'; };
+    let t = 0;
+    paste.oninput = () => {
+      clearTimeout(t);
+      t = window.setTimeout(() => {
+        const text = paste.value;
+        if (!text.trim()) { result.replaceChildren(); copyFix.hidden = true; return; }
+        const r = parseBuilding(text);
+        if (r.ok) {
+          const name = idea.value.trim().slice(0, 16) || r.design.name;
+          copyFix.hidden = true;
+          status.textContent = '読めました';
+          result.replaceChildren(this.card({ ...r.design, name }, text, idea.value, status));
+          // キーが無いので「言葉で直す」は使えない
+          result.querySelector('.fix')?.remove();
+        } else {
+          fixText = buildFixPrompt(r.issues);
+          copyFix.hidden = false;
+          status.textContent = '読めませんでした：' + r.issues.map((i) => i.message).join(' / ');
+          result.replaceChildren();
+        }
+      }, 250);
+    };
+    return el('div', {}, idea, copy, paste, copyFix, status, result);
+  }
+}

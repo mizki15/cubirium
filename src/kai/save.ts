@@ -11,7 +11,8 @@ export const SAVE_VERSION = 1;
 export const GARDEN_KEY = 'kai:garden';
 export const SHELF_KEY = 'kai:shelf';
 
-export interface ShelfItem { id: string; design: BuildingDesign; name: string; prompt?: string }
+/** source は AI の返事（元の JSON）。言葉での手直しに使う */
+export interface ShelfItem { id: string; design: BuildingDesign; name: string; prompt?: string; source?: string }
 
 type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -76,7 +77,7 @@ export function loadShelf(store: Storage = localStorage): ShelfItem[] {
     return list(JSON.parse(store.getItem(SHELF_KEY) ?? '[]'), (v) => {
       if (!isObj(v) || !str(v.id) || !str(v.name)) return null;
       const design = sanitizeDesign(v.design);
-      return design ? { id: v.id, name: v.name, design, ...(str(v.prompt) ? { prompt: v.prompt } : {}) } : null;
+      return design ? { id: v.id, name: v.name, design, ...(str(v.prompt) ? { prompt: v.prompt } : {}), ...(str(v.source) ? { source: v.source } : {}) } : null;
     });
   } catch {
     return [];
