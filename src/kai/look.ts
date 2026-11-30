@@ -1,0 +1,23 @@
+/**
+ * 時刻と季節を見た目へ当てる（空・光・影・窓の灯り・草と葉の色・雪）。
+ * 当て方は今の版の src/main.ts（2383〜2405 行あたり）と同じ。天気は晴れのまま
+ */
+import * as THREE from 'three/webgpu';
+import { U, windowGlowAt } from '../render/materials';
+import { WEATHER_PARAMS } from '../weather';
+import { SEASON_COLORS } from '../calendar';
+import type { KaiScene } from './scene';
+import type { TimeSetting } from './state';
+
+const focus = new THREE.Vector3();
+
+export function applyLook(t: TimeSetting, s: KaiScene): void {
+  focus.copy(s.controls.target);
+  const shadowR = Math.min(160, Math.max(48, s.camera.position.distanceTo(s.controls.target) * 0.9));
+  s.daylight.apply(t.hour, focus, shadowR, WEATHER_PARAMS.clear);
+  U.windowGlow.value = windowGlowAt(t.hour);
+  U.grassColor.value.setHex(SEASON_COLORS[t.season].grass);
+  U.leafColor.value.setHex(SEASON_COLORS[t.season].leaf);
+  U.snow.value = t.season === 3 ? 1 : 0;
+  s.shadows.update();
+}

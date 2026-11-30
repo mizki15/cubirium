@@ -9,9 +9,9 @@ import { FRAME, PLOT, START_PLOT, plotRect } from '../world/plots';
 import type { BuildRequest, BuildResult } from './terrain/worker';
 import { History, newGarden, type GardenState } from './state';
 import { loadGarden, saveGarden } from './save';
-import { U, windowGlowAt } from '../render/materials';
-import { WEATHER_PARAMS } from '../weather';
-import { SEASON_COLORS } from '../calendar';
+import { U } from '../render/materials';
+import { advance } from './clock';
+import { applyLook } from './look';
 
 async function start() {
   const app = document.getElementById('app')!;
@@ -62,20 +62,23 @@ async function start() {
   };
   document.getElementById('ui')!.append(tmp);
 
-  // 仮：昼 12 時・春（Task 6 で時刻と季節に置き換える）
-  const hour = 12, season = 0;
-  const focus = new THREE.Vector3();
+  // 開発用：コンソールから状態を見る・変える
+  Object.assign(window as unknown as Record<string, unknown>, { __kai: { history, changed } });
+
   const timer = new THREE.Timer();
+  let timeSaveT = 0;
   s.renderer.setAnimationLoop(() => {
     timer.update();
     const dt = Math.min(0.1, timer.getDelta());
     U.now.value = timer.getElapsed();
-    focus.copy(s.controls.target);
-    s.daylight.apply(hour, focus, 80, WEATHER_PARAMS.clear);
-    U.windowGlow.value = windowGlowAt(hour);
-    U.grassColor.value.setHex(SEASON_COLORS[season].grass);
-    U.leafColor.value.setHex(SEASON_COLORS[season].leaf);
-    s.shadows.update();
+    // 時刻は記録せずに進める（取り消しの対象ではない）。30 秒ごとに保存
+    const g = history.current;
+    const time = advance(g.time, dt * 1000, new Date());
+    if (time !== g.time) history.replace({ ...g, time });
+    timeSaveT += dt;
+    if (timeSaveT > 30) { timeSaveT = 0; saveGarden(history.current); }
+    applyLook(history.current.time, s);
+    view.showFlowers(history.current.time.season !== 3);
     s.render(dt);
   });
 }
