@@ -5,7 +5,7 @@
  * 影は落とさず、選ぶ・置く操作にも関わらない（置く場所は地面の高さから決めているため）
  */
 import * as THREE from 'three/webgpu';
-import { abs, dot, float, mix, normalView, positionViewDirection, pow, uniform } from 'three/tsl';
+import { abs, color, dot, float, mix, normalView, normalWorldGeometry, positionViewDirection, pow, step, uniform, vec3 } from 'three/tsl';
 import { FRAME, boundsOf, isOpenCol } from '../../world/plots';
 import { brassMaterial } from './brass';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
@@ -20,7 +20,7 @@ const BUILDING_HEADROOM = 6;
 export const BOARD_THICK = 2.5;
 const BOARD_LIP = 3;
 /** ガラスの板の厚み */
-const GLASS_THICK = 0.3;
+const GLASS_THICK = 1.2;
 
 export interface CaseBox { x0: number; x1: number; y0: number; y1: number; z0: number; z1: number }
 
@@ -61,7 +61,10 @@ export class GlassCase {
       // 艶：ガラスは色を持たず、部屋の映り込みと光の照り返しだけを背景に足す（透けたまま光る）。
       // 正面から見ると弱く、かすめて見るほど強い（フレネル）。カメラの方を向いた板は fade で消す（中を見やすく）
       const facing = abs(dot(normalView, positionViewDirection));
-      m.opacityNode = mix(float(0.35), float(1), pow(float(1).sub(facing), 4)).mul(fade);
+      // 板の切り口（板の向きと直角な面）：本物の厚いガラスのように、少し青緑に明るく見せて厚みを出す
+      const edge = float(1).sub(step(0.5, abs(dot(normalWorldGeometry, vec3(out.x, out.y, out.z)))));
+      m.emissiveNode = color(0x8fd0c0).mul(edge).mul(0.35);
+      m.opacityNode = mix(mix(float(0.35), float(1), pow(float(1).sub(facing), 4)), float(0.9), edge).mul(fade);
       const mesh = new THREE.Mesh(new THREE.BufferGeometry(), m);
       mesh.renderOrder = 10;
       mesh.castShadow = mesh.receiveShadow = false;
