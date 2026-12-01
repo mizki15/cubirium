@@ -15,6 +15,12 @@ export const DETAIL = 4;
 
 export interface GardenBuild { world: WorldData; chunks: ChunkMesh[]; trees: Placement[]; flowers: Placement[] }
 
+/**
+ * 改の地形は空島ではなく、机の上の木の板に乗った直方体：縁を削らず（islandEdge 0）、
+ * どの列も高さ 0 まで詰める（islandDepth を大きく）。区画の端の低い所は砂で埋まり、水が端からこぼれない
+ */
+export const BOX_PARAMS = { ...DEFAULT_PARAMS, islandEdge: 0, islandDepth: 1000 };
+
 /** 開いた区画（マスク） */
 export const openPlots = (mask: number) => Array.from({ length: PLOT_COUNT }, (_, p) => p).filter((p) => isOpen(mask, p));
 
@@ -27,7 +33,7 @@ function baseWorld(seed: number, plots: number): World {
   if (!base || base.seed !== seed || base.plots !== plots) {
     const w = createWorld(GARDEN_HEIGHT);
     w.plots = plots;
-    for (const p of openPlots(plots)) generatePlot(w, p, seed, DEFAULT_PARAMS);
+    for (const p of openPlots(plots)) generatePlot(w, p, seed, BOX_PARAMS);
     base = { seed, plots, world: w };
   }
   const b = base.world;

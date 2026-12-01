@@ -132,14 +132,16 @@ async function start() {
   const buildingCols = (g: GardenState) => buildingColsOf(g, shelfStore);
   onGarden.push((g) => { if (world) buildingView.sync(g.buildings, (id) => shelfStore.design(id), world, Date.now()); });
 
-  // 箱庭のまわりのガラスのケース（開いた区画・いちばん高い地面と建物に合わせる）
+  // 箱庭のガラスのケースと木の底板・机（開いた区画・いちばん高い地面と建物に合わせる）
   const glass = new GlassCase();
   s.scene.add(glass.group);
   onGarden.push((g) => {
     if (!world) return;
     let top = 0;
     for (const b of g.buildings) { const d = shelfStore.design(b.designId); if (d) top = Math.max(top, buildingBase(b, d, world.heights) + d.bounds.max[1]); }
-    glass.set(caseBox(g.plots, world.heights, top));
+    const box = caseBox(g.plots, world.heights, top);
+    glass.set(box);
+    s.room.fit(box);
   });
 
   // 生き物

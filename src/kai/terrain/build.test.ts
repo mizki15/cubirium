@@ -64,4 +64,16 @@ describe('地形を作り直す', () => {
     expect(h.flowers.some((u) => col(u.x, u.z) === cleared[1])).toBe(false);
     expect(h.world.walkable[cleared[0]]).toBe(1);
   });
+
+  it('島は空島ではなく、区画いっぱいの直方体（どの列も地面から高さ 0 まで詰まっている）', () => {
+    const g = buildGarden({ seed: 7, shapes: [] });
+    const r = plotRect(START_PLOT), NN = FRAME * FRAME;
+    for (let z = r.z0; z < r.z1; z++) for (let x = r.x0; x < r.x1; x++) {
+      const c = col(x, z);
+      expect(g.world.heights[c]).toBeGreaterThan(0);
+      expect(g.world.voxels[c]).not.toBe(0); // いちばん下（高さ 0）も詰まっている
+      expect(g.world.voxels[c + NN * Math.floor(g.world.heights[c] / 2)]).not.toBe(0);
+    }
+  });
 });
+

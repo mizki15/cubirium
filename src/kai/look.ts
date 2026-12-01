@@ -24,6 +24,8 @@ export function applyLook(t: TimeSetting, s: KaiScene, dt = 0): void {
   sunHour = stepSunHour(sunHour, t.hour, dt);
   s.daylight.apply(sunHour, focus, shadowR, WEATHER_PARAMS.clear);
   updateShadowBias(s.daylight.sun, shadowR);
+  // 部屋の背景と光も、箱庭の中の時刻に合わせて夜は暗く
+  s.room.setNight(SKY.night.value);
   U.windowGlow.value = windowGlowAt(t.hour);
   U.grassColor.value.setHex(SEASON_COLORS[t.season].grass);
   U.leafColor.value.setHex(SEASON_COLORS[t.season].leaf);
