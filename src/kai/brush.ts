@@ -3,7 +3,7 @@
  * 植物を選ぶ・動かす・回す・片付けるもここ
  */
 import { GRASS } from '../world/blocks';
-import { FRAME, START_PLOT, plotRect } from '../world/plots';
+import { FRAME } from '../world/plots';
 import type { WorldData } from '../world/terrain';
 import type { GardenState, PlacedPlant, PlantKind } from './state';
 import type { Placeable, ToolHandler } from './ui/interact';
@@ -11,8 +11,8 @@ import { newId } from './placeShapes';
 
 export const BRUSH_RADIUS = 3;
 const colOf = (x: number, z: number) => Math.floor(x) + Math.floor(z) * FRAME;
-const R = plotRect(START_PLOT);
-const inGarden = (x: number, z: number) => x >= R.x0 && x < R.x1 && z >= R.z0 && z < R.z1;
+/** 枠の中か（開いていない区画は高さ 0 なので、置く時の決まりで外れる） */
+const inGarden = (x: number, z: number) => x >= 0 && x < FRAME && z >= 0 && z < FRAME;
 
 /** 植物を置ける列か（草の上で歩けて、物が無い） */
 function free(w: WorldData, c: number, taken: ReadonlySet<number>) {
@@ -84,5 +84,28 @@ export function plantPlaceable(buildingCols: (g: GardenState) => number[]): Plac
     },
     rotate: (g, id) => ({ ...g, plants: g.plants.map((q) => (q.id === id ? { ...q, rot: q.rot + Math.PI / 2 } : q)) }),
     remove: (g, id) => ({ ...g, plants: g.plants.filter((q) => q.id !== id) }),
+  };
+}
+
+/** 伐採のブラシの半径（となりの 1 列まで） */
+export const CLEAR_RADIUS = 1;
+
+/**
+ * 伐採：なぞった所の木と花を消す。植えた物は一覧から消し、生成の木と花（森・花畑の分も）は
+ * 伐採した列として覚える（地形の作り直しで出さない）。decorCols：今、生成の木と花がある列
+ */
+export function clearTool(decorCols: () => ReadonlySet<number>): ToolHandler {
+  return {
+    drag: true,
+    preview: (_t, x, z) => ({ cols: brushCols(x, z, CLEAR_RADIUS), ok: true }),
+    place(tool, x, z, _rot, g) {
+      if (tool.kind !== 'clear') return null;
+      const cols = brushCols(x, z, CLEAR_RADIUS), set = new Set(cols);
+      const plants = g.plants.filter((p) => !set.has(colOf(p.x, p.z)));
+      const have = new Set(g.cleared), dec = decorCols();
+      const add = cols.filter((c) => dec.has(c) && !have.has(c));
+      if (plants.length === g.plants.length && !add.length) return null;
+      return { ...g, plants, cleared: add.length ? [...g.cleared, ...add] : g.cleared };
+    },
   };
 }

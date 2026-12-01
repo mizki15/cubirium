@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { FRAME } from '../../world/plots';
+import { FRAME, PLOTS_PER_SIDE, START_PLOT, plotRect } from '../../world/plots';
 import { buildGarden } from './build';
 import type { PlacedShape } from './shapes';
 
@@ -42,5 +42,26 @@ describe('地形を作り直す', () => {
     const g2 = buildGarden({ seed: 7, shapes: [pond], flats: [{ cols: [center], h: 20, landOnly: true }] });
     expect(g2.world.heights[center]).toBe(wet.world.heights[center]);
     expect(base.world.heights[land[0]]).not.toBe(undefined);
+  });
+
+  it('区画を開くと、その区画にも地面ができる', () => {
+    const east = START_PLOT + 1, r = plotRect(east);
+    const c = col(r.x0 + 32, r.z0 + 32);
+    expect(buildGarden({ seed: 7, shapes: [] }).world.heights[c]).toBe(0);
+    const g = buildGarden({ seed: 7, shapes: [], plots: (1 << START_PLOT) | (1 << east) });
+    expect(g.world.heights[c]).toBeGreaterThan(0);
+    expect(g.chunks.length).toBe(2);
+    expect(PLOTS_PER_SIDE).toBe(5);
+  });
+
+  it('伐採した列には、生成の木と花も形の木も生えない', () => {
+    const forest: PlacedShape = { id: 'f', kind: 'forest', x: 160, z: 160, size: 'l', rot: 0 };
+    const g = buildGarden({ seed: 7, shapes: [forest] });
+    const t = g.trees[0], f = g.flowers[0];
+    const cleared = [col(t.x, t.z), col(f.x, f.z)];
+    const h = buildGarden({ seed: 7, shapes: [forest], cleared });
+    expect(h.trees.some((u) => col(u.x, u.z) === cleared[0])).toBe(false);
+    expect(h.flowers.some((u) => col(u.x, u.z) === cleared[1])).toBe(false);
+    expect(h.world.walkable[cleared[0]]).toBe(1);
   });
 });

@@ -1,5 +1,5 @@
 /**
- * 道（設計書 5.5）：2 点をクリックすると、その間の列が道になる
+ * 道（設計書 5.5）：なぞった所が道になる
  */
 import { FRAME } from '../world/plots';
 import type { WorldData } from '../world/terrain';
@@ -26,34 +26,47 @@ export function lineCols(a: { x: number; z: number }, b: { x: number; z: number 
 /** 道の太さ */
 export type PathWidth = 1 | 2 | 3;
 
-/** 線を横（線の主な向きと直角）に広げる。太さ 2 は片側へ、3 は両側へ 1 列ずつ */
+/** なぞった列を太くする（太さ 2 は右下へ、3 はまわり 1 列ずつ） */
 export function widen(cols: readonly number[], width: PathWidth): number[] {
-  if (width === 1 || !cols.length) return [...cols];
-  const a = cols[0], b = cols[cols.length - 1];
-  const dx = Math.abs((b % FRAME) - (a % FRAME)), dz = Math.abs(Math.floor(b / FRAME) - Math.floor(a / FRAME));
-  const step = dx >= dz ? FRAME : 1; // 横向きの道は z へ、縦向きは x へ広げる
+  if (width === 1) return [...new Set(cols)];
   const offs = width === 2 ? [0, 1] : [-1, 0, 1];
   const out = new Set<number>();
-  for (const c of cols) for (const o of offs) out.add(c + o * step);
+  for (const c of cols) {
+    const x = c % FRAME, z = Math.floor(c / FRAME);
+    for (const dz of offs) for (const dx of offs) {
+      const nx = x + dx, nz = z + dz;
+      if (nx >= 0 && nz >= 0 && nx < FRAME && nz < FRAME) out.add(nx + nz * FRAME);
+    }
+  }
   return [...out];
 }
 
 const onLand = (w: WorldData, c: number) => w.heights[c] >= w.waterLevel && w.heights[c] > 0;
 
+/**
+ * 道：右ボタンを押したまま、なぞった所が道になる（なぞり 1 回が 1 本の道）。
+ * カーソルが飛んでもすき間ができないよう、前の列から今の列までを線でつなぐ。置けない列（水・物のある列）は飛ばす
+ */
 export function pathTool(taken: (g: GardenState) => Set<number>): ToolHandler {
-  const cols = (tool: Tool, x: number, z: number, start: { x: number; z: number } | null) =>
-    widen(start ? lineCols(start, { x, z }) : [x + z * FRAME], tool.kind === 'path' ? tool.width : 1);
+  let current: string | null = null;
+  const width = (tool: Tool) => (tool.kind === 'path' ? tool.width : 1);
   return {
-    twoPoint: true,
-    preview(tool, x, z, _r, g, w, start) {
-      const cs = cols(tool, x, z, start), t = taken(g);
+    drag: true,
+    preview(tool, x, z, _r, g, w) {
+      const cs = widen([x + z * FRAME], width(tool)), t = taken(g);
       return { cols: cs, ok: cs.every((c) => onLand(w, c) && !t.has(c)) };
     },
-    place(tool, x, z, _r, g, w, start) {
+    place(tool, x, z, _r, g, w, _start, prev) {
       if (tool.kind !== 'path') return null;
-      const cs = cols(tool, x, z, start), t = taken(g);
-      if (!cs.every((c) => onLand(w, c) && !t.has(c))) return null;
-      return { ...g, paths: [...g.paths, { id: newId('path'), cols: cs }] };
+      if (!prev) current = null; // なぞりの始まり
+      const t = taken(g);
+      const cs = widen(lineCols(prev ?? { x, z }, { x, z }), tool.width).filter((c) => onLand(w, c) && !t.has(c));
+      if (!cs.length) return null;
+      if (current && g.paths.some((p) => p.id === current)) {
+        return { ...g, paths: g.paths.map((p) => (p.id === current ? { ...p, cols: [...p.cols, ...cs] } : p)) };
+      }
+      current = newId('path');
+      return { ...g, paths: [...g.paths, { id: current, cols: cs }] };
     },
   };
 }

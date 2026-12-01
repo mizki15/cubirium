@@ -20,12 +20,14 @@ export interface MenuDeps {
   setGraphics: (g: GraphicsId) => void;
   /** タイトルの間は眺めるだけ（カメラをゆっくり回す） */
   onTitle: (shown: boolean) => void;
+  /** 開発用のデバッグ画面（F3 でも切り替え） */
+  debug?: { shown: () => boolean; set: (on: boolean) => void };
   store?: Storage;
 }
 
 const HOWTO: [string, string][] = [
   ['👀 眺める', '左ドラッグで回す・Shift＋左ドラッグで平行移動・ホイールで寄る。WASD で前後左右へ。生き物にカーソルを合わせると名前が出ます。'],
-  ['🛠 つくる', 'Tab か右上のボタンで「眺める」と「つくる」を切り替えます。棚から選んで、右クリックで置きます。木と花・整地・道は右ボタンを押したままなぞります。R で向きを変え、Esc で手放します。'],
+  ['🛠 つくる', 'Tab か右上のボタンで「眺める」と「つくる」を切り替えます。棚から選んで、右クリックで置きます。木と花・伐採・整地・道は右ボタンを押したままなぞります（なぞった所がその場で変わります）。「土地」のタブで、となりの区画を開いて土地を広げられます。R で向きを変え、Esc で手放します。'],
   ['🏠 建物', '少しの段差なら足元を自動でならして置けます。陸に足が着いていれば、橋のように水の上へ架けられ、低い床の上は生き物が歩けます。'],
   ['✋ 置いた物', '道具を持たずにクリックすると選べます。動かす・回す・片付けるができます。Ctrl+Z で取り消し、Ctrl+Y でやり直し。'],
   ['✨ AI に頼む', '建物の棚の「AI に頼む」から。API キーを入れるとアプリの中で 3 案を作り、言葉で手直しもできます。キーが無くても、頼む文をコピーして ChatGPT や Claude に頼めます。'],
@@ -83,6 +85,12 @@ export class Menus {
     );
   }
 
+  private debugCheck(d: NonNullable<MenuDeps['debug']>) {
+    const c = el('input', { type: 'checkbox', checked: d.shown() });
+    c.onchange = () => d.set(c.checked);
+    return el('label', { className: 'check' }, c, ' デバッグ画面を出す（F3 でも切り替え）');
+  }
+
   private showSettings(back: () => void) {
     const store = this.d.store ?? localStorage;
     const gfx = el('div', { className: 'choices' });
@@ -104,6 +112,7 @@ export class Menus {
         keyMsg.textContent = v ? '保存しました' : '消しました';
       })),
       el('p', { className: 'hint' }, 'キーはこの端末にだけ保存し、Anthropic 以外には送りません。利用料はキーの持ち主にかかります。', keyMsg),
+      ...(this.d.debug ? [el('h3', {}, '開発用'), this.debugCheck(this.d.debug)] : []),
       this.btn('← 戻る', back),
     );
   }

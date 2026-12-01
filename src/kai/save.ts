@@ -19,7 +19,7 @@ type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => typeof v === 'object' && v !== null && !Array.isArray(v);
 const num = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 const str = (v: unknown): v is string => typeof v === 'string';
-import { FRAME } from '../world/plots';
+import { ALL_PLOTS, FRAME, START_PLOT } from '../world/plots';
 
 /** 枠の中の座標・列か */
 const inFrame = (v: unknown): v is number => num(v) && v >= 0 && v < FRAME;
@@ -70,6 +70,9 @@ export function loadGarden(store: Storage = localStorage): GardenState | null {
       paths: list(g.paths, path),
       buildings: list(g.buildings, building),
       levels: list(g.levels, level),
+      // 開いた区画：真ん中の区画は必ず開いている
+      plots: Number.isInteger(g.plots) && (g.plots as number) > 0 && (g.plots as number) <= ALL_PLOTS ? (g.plots as number) | (1 << START_PLOT) : 1 << START_PLOT,
+      cleared: Array.isArray(g.cleared) ? [...new Set((g.cleared as unknown[]).filter(colInFrame))] : [],
       time: time(g.time),
       residents: list(g.residents, resident),
     };

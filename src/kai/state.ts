@@ -4,7 +4,7 @@
  */
 import { NAMES, type Species } from '../creatures/animals';
 import { pickName } from '../creatures/place';
-import { FRAME } from '../world/plots';
+import { FRAME, START_PLOT } from '../world/plots';
 import { footprint, type PlacedShape } from './terrain/shapes';
 
 export type PlantKind = 'broadleaf' | 'conifer' | 'flower';
@@ -25,6 +25,10 @@ export interface GardenState {
   paths: PlacedPath[];
   buildings: PlacedBuilding[];
   levels: PlacedLevel[];
+  /** 開いた区画（ビットのマスク。最初は真ん中の 1 区画） */
+  plots: number;
+  /** 伐採した列（生成の木と花・森と花畑の木と花をそこに出さない） */
+  cleared: number[];
   time: TimeSetting;
   residents: ResidentState[];
 }
@@ -38,7 +42,7 @@ export function newGarden(seed: number, rand: () => number = Math.random): Garde
     used.add(name);
     residents.push({ id: i + 1, species: 'rabbit', name, x: -1, z: -1, homeId: null });
   }
-  return { seed, shapes: [], plants: [], paths: [], buildings: [], levels: [], time: { hour: 8, season: 0, running: true, real: false }, residents };
+  return { seed, shapes: [], plants: [], paths: [], buildings: [], levels: [], plots: 1 << START_PLOT, cleared: [], time: { hour: 8, season: 0, running: true, real: false }, residents };
 }
 
 const colOf = (x: number, z: number) => Math.floor(x) + Math.floor(z) * FRAME;

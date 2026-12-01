@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { FRAME } from '../world/plots';
-import { lineCols, widen } from './paths';
+import { lineCols, pathTool, widen } from './paths';
+import { newGarden, type GardenState } from './state';
+import type { WorldData } from '../world/terrain';
+
+const occupiedBy = (g: GardenState) => new Set(g.paths.flatMap((p) => p.cols));
 
 const xz = (c: number) => [c % FRAME, Math.floor(c / FRAME)];
 
@@ -21,14 +25,31 @@ describe('道の線', () => {
     expect(lineCols({ x: 5, z: 6 }, { x: 5, z: 6 })).toEqual([5 + 6 * FRAME]);
   });
 
-  it('太さ 2・3 の道は、線を横に広げる（重ならない）', () => {
+  it('太さ 2・3 の道は、なぞった列を太くする（重ならない）', () => {
     const line = lineCols({ x: 150, z: 150 }, { x: 155, z: 150 });
     expect(widen(line, 1)).toEqual(line);
     const w3 = widen(line, 3);
-    expect(w3.length).toBe(line.length * 3);
+    expect(w3.length).toBe((line.length + 2) * 3);
     expect(new Set(w3).size).toBe(w3.length);
     expect(w3).toContain(150 + 149 * FRAME);
-    expect(w3).toContain(155 + 151 * FRAME);
-    expect(widen(line, 2).length).toBe(line.length * 2);
+    expect(w3).toContain(156 + 151 * FRAME);
+    expect(widen(line, 2).length).toBe((line.length + 1) * 2);
+  });
+
+  it('なぞると 1 本の道に足していき、置けない列は飛ばす', () => {
+    const heights = new Int16Array(FRAME * FRAME).fill(16);
+    heights[153 + 150 * FRAME] = 8; // 水
+    const w = { heights, waterLevel: 10 } as unknown as WorldData;
+    const tool = pathTool(occupiedBy);
+    const t = { kind: 'path', width: 1 } as const;
+    let g = newGarden(1, () => 0.9);
+    g = tool.place(t, 150, 150, 0, g, w, null, null)!;
+    g = tool.place(t, 155, 150, 0, g, w, null, { x: 150, z: 150 })!;
+    expect(g.paths).toHaveLength(1);
+    expect(g.paths[0].cols).toHaveLength(5); // 150〜155 の 6 列から、水の 1 列を飛ばす
+    expect(tool.place(t, 155, 150, 0, g, w, null, { x: 155, z: 150 })).toBeNull();
+    // 新しいなぞりは、別の道
+    g = tool.place(t, 150, 160, 0, g, w, null, null)!;
+    expect(g.paths).toHaveLength(2);
   });
 });

@@ -25,6 +25,8 @@ export interface KaiScene {
   render(dt: number): void;
   /** カメラを箱庭の中心 (cx, cz) と広さ extent に合わせて置き直す */
   frame(cx: number, cz: number, extent: number): void;
+  /** カメラは動かさずに、引ける距離・遠くの見え方を広さ extent に合わせる（土地を広げた時） */
+  setExtent(extent: number): void;
   /** グラフィックの設定を当てる（解像度・後処理・影・空。材質は TerrainView が持つ） */
   setGraphics(g: GraphicsSpec): void;
 }
@@ -79,11 +81,14 @@ export async function createScene(app: HTMLElement): Promise<KaiScene> {
 
   let extentNow = 64;
   let focusSmoothed = -1;
-  const frame = (cx: number, cz: number, extent: number) => {
+  const setExtent = (extent: number) => {
     extentNow = extent;
     camera.far = Math.max(512, extent * 8);
     camera.updateProjectionMatrix();
     controls.maxDistance = extent * 3.2;
+  };
+  const frame = (cx: number, cz: number, extent: number) => {
+    setExtent(extent);
     const r = extent * 2.3 * Math.max(1, 1.1 / camera.aspect);
     controls.target.set(cx, 10, cz);
     camera.position.set(cx + r * 0.62, r * 0.55, cz + r * 0.62);
@@ -114,5 +119,5 @@ export async function createScene(app: HTMLElement): Promise<KaiScene> {
     post.update(true);
   };
 
-  return { renderer, scene, camera, controls, daylight, shadows, post, garden, render, frame, setGraphics };
+  return { renderer, scene, camera, controls, daylight, shadows, post, garden, render, frame, setExtent, setGraphics };
 }

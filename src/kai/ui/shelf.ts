@@ -10,10 +10,11 @@ export type Tool =
   | { kind: 'plant'; plant: PlantKind }
   | { kind: 'path'; width: PathWidth }
   | { kind: 'level' }
+  | { kind: 'clear' }
   | { kind: 'building'; designId: string };
 
-export type ShelfTab = 'building' | 'shape' | 'plant' | 'path';
-const TAB_NAMES: Record<ShelfTab, string> = { building: '🏠 建物', shape: '⛰ 地形', plant: '🌳 木と花', path: '🛤 道' };
+export type ShelfTab = 'building' | 'shape' | 'plant' | 'path' | 'land';
+const TAB_NAMES: Record<ShelfTab, string> = { building: '🏠 建物', shape: '⛰ 地形', plant: '🌳 木と花', path: '🛤 道', land: '🗺 土地' };
 const SHAPE_ICONS: Record<ShapeKind, string> = { pond: '💧', hill: '⛰', stream: '〰', flowerField: '🌼', forest: '🌲' };
 const SIZE_NAMES: Record<ShapeSize, string> = { s: '小', m: '中', l: '大' };
 export const PLANT_NAMES: Record<PlantKind, string> = { broadleaf: '🌳 広葉樹', conifer: '🌲 針葉樹', flower: '🌷 花' };
@@ -28,6 +29,8 @@ export class Shelf {
   buildingPane: HTMLElement = document.createElement('div');
   /** 建物のタブを描く（棚の中身は建物の棚が持つ） */
   renderBuilding: (pane: HTMLElement, current: Tool | null) => void = () => {};
+  /** 土地のタブ（区画を開く）を描く */
+  renderLand: (pane: HTMLElement) => void = () => {};
   onTool: (t: Tool | null) => void = () => {};
 
   constructor() {
@@ -80,7 +83,8 @@ export class Shelf {
       body.append(hint(tool?.kind === 'level' ? '右ドラッグでならします' : '右クリックで置きます'));
     } else if (this.tab === 'plant') {
       for (const k of Object.keys(PLANT_NAMES) as PlantKind[]) body.append(this.btn(PLANT_NAMES[k], tool?.kind === 'plant' && tool.plant === k, () => this.setTool({ kind: 'plant', plant: k })));
-      body.append(hint('右ドラッグでまとめて植えます'));
+      body.append(this.btn('🪓 伐採', tool?.kind === 'clear', () => this.setTool({ kind: 'clear' }), 'なぞった所の木と花を消します'));
+      body.append(hint(tool?.kind === 'clear' ? '右ドラッグで木と花を消します' : '右ドラッグでまとめて植えます'));
     } else if (this.tab === 'path') {
       body.append(this.btn('🛤 土の道', tool?.kind === 'path', () => this.setTool({ kind: 'path', width: this.pathWidth })));
       const widths = document.createElement('span');
@@ -91,7 +95,11 @@ export class Shelf {
           if (tool?.kind === 'path') this.setTool({ kind: 'path', width: wd }); else this.render();
         }, `太さ ${wd} マス`));
       }
-      body.append(widths, hint('右ボタンを押したまま、始まりから終わりへなぞります'));
+      body.append(widths, hint('右ボタンを押したまま、なぞった所が道になります'));
+    } else if (this.tab === 'land') {
+      const pane = document.createElement('div');
+      this.renderLand(pane);
+      body.append(pane);
     } else {
       this.renderBuilding(this.buildingPane, tool);
       body.append(this.buildingPane);

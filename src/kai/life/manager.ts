@@ -252,6 +252,13 @@ export class LifeManager {
     return null;
   }
 
+  /** 開発用：次のフレームで、訪問者が来るかを決める */
+  debugCall() { this.visitT = VISIT_CHECK_S; }
+  /** 開発用：訪問者を条件を見ずに全種類出す（居場所が無い種類は出ない） */
+  debugAll() { for (const v of VISITORS) this.addVisitor(v); }
+  /** 開発用：訪問者をみんな帰す */
+  debugClear() { for (const v of [...this.visitors]) this.removeVisitor(v); }
+
   /** 開発用：いる生き物 */
   get debug() { return { residents: [...this.animals.values()].map((a) => a.name), visitors: this.visitors.map((v) => v.def.id), env: this.envCache }; }
 }

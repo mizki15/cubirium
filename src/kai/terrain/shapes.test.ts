@@ -62,7 +62,7 @@ describe('地形の形', () => {
     expect(w.voxels[col(CX + 5, CZ) + (WATER_LEVEL - 1) * NN]).not.toBe(WATER);
   });
 
-  it('区画の端に置いても、区画の外の列は変えない', () => {
+  it('区画の端に置いても、開いていない区画の列は変えない', () => {
     const w = flatWorld();
     const before = w.heights.slice();
     applyShapes(w, [shape({ kind: 'hill', size: 'l', x: R.x0, z: R.z0 })], seededRand);
@@ -71,7 +71,6 @@ describe('地形の形', () => {
       expect(w.heights[col(x, z)]).toBe(before[col(x, z)]);
     }
     expect(w.heights[col(R.x0, R.z0)]).toBeGreaterThan(16);
-    expect(footprint(shape({ kind: 'hill', size: 'l', x: R.x0, z: R.z0 })).every((c) => c % FRAME >= R.x0 && Math.floor(c / FRAME) >= R.z0)).toBe(true);
   });
 
   it('同じ種と同じ形の一覧からは、同じ地形と木花になる', () => {

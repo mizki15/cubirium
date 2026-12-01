@@ -24,6 +24,8 @@ const garden = (): GardenState => ({
   paths: [{ id: 'r', cols: [1, 2, 3] }],
   buildings: [{ id: 'b', designId: 'd1', x: 160, z: 160, rot: 2, placedAt: 5, ground: 17 }, { id: 'b2', designId: 'd1', x: 170, z: 160, rot: 0, placedAt: 6 }],
   levels: [{ id: 'l', cols: [4, 5], h: 18 }],
+  plots: (1 << 12) | (1 << 13),
+  cleared: [7, 8],
   time: { hour: 19.5, season: 2, running: false, real: false },
 });
 
@@ -99,5 +101,16 @@ describe('保存', () => {
     expect(loadGarden(store)?.levels).toEqual([]);
     store.setItem('kai:garden', JSON.stringify({ v: 1, garden: { ...old, levels: [{ id: 'a', cols: [1], h: 'x' }, { id: 'b', cols: [-1], h: 3 }, { id: 'c', cols: [2], h: 12 }] } }));
     expect(loadGarden(store)?.levels).toEqual([{ id: 'c', cols: [2], h: 12 }]);
+  });
+
+  it('区画と伐採のない前の保存は、真ん中の区画だけ・伐採なしで読む', () => {
+    const store = memStore();
+    const { plots: _p, cleared: _c, ...old } = garden();
+    store.setItem('kai:garden', JSON.stringify({ v: 1, garden: old }));
+    const g = loadGarden(store)!;
+    expect(g.plots).toBe(1 << 12);
+    expect(g.cleared).toEqual([]);
+    store.setItem('kai:garden', JSON.stringify({ v: 1, garden: { ...old, plots: 1 << 13, cleared: [1, -4, 'x', 1] } }));
+    expect(loadGarden(store)).toMatchObject({ plots: (1 << 12) | (1 << 13), cleared: [1] });
   });
 });

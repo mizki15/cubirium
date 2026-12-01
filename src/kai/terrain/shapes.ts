@@ -3,7 +3,7 @@
  * 箱庭は「種と形の一覧」から毎回作り直すので、同じ一覧からはいつも同じ地形になる（設計書 5.4）
  */
 import { AIR, DIRT, GRASS, SAND, WATER, isWalkableTop } from '../../world/blocks';
-import { FRAME, START_PLOT, isOpenCol, plotRect } from '../../world/plots';
+import { FRAME, isOpenCol } from '../../world/plots';
 import { WATER_LEVEL, type Placement, type World } from '../../world/terrain';
 
 export type ShapeKind = 'pond' | 'hill' | 'stream' | 'flowerField' | 'forest';
@@ -40,13 +40,10 @@ const coreRadius = (s: PlacedShape) => (s.kind === 'stream' ? STREAM_HALF : SHAP
 /** 形が届く半径（なじませる幅を含む） */
 const reach = (s: PlacedShape) => (changesGround(s.kind) ? coreRadius(s) + BLEND : SHAPE_RADIUS[s.size]);
 
-/** 箱庭の区画の中か */
-const inGarden = (x: number, z: number) => {
-  const r = plotRect(START_PLOT);
-  return x >= r.x0 && x < r.x1 && z >= r.z0 && z < r.z1;
-};
+/** 枠の中か（開いていない区画は、当てる時に isOpenCol で飛ばす） */
+const inGarden = (x: number, z: number) => x >= 0 && x < FRAME && z >= 0 && z < FRAME;
 
-/** 形が触れる列（x + z * FRAME）。区画の外は含めない */
+/** 形が触れる列（x + z * FRAME）。枠の外は含めない */
 export function footprint(s: PlacedShape): number[] {
   const out: number[] = [];
   const r = reach(s) + (s.kind === 'stream' ? SHAPE_RADIUS[s.size] : 0);

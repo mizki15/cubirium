@@ -5,7 +5,7 @@ import './style.css';
 import * as THREE from 'three/webgpu';
 import { createScene } from './scene';
 import { TerrainView } from './view/terrainView';
-import { FRAME, PLOT, START_PLOT, plotRect } from '../world/plots';
+import { ALL_PLOTS, FRAME, PLOT, PLOTS_PER_SIDE, START_PLOT, boundsOf, isOpen, openable, plotRect } from '../world/plots';
 import type { WorldData } from '../world/terrain';
 import type { BuildRequest, BuildResult } from './terrain/worker';
 import { History, newGarden, type GardenState } from './state';
@@ -13,13 +13,13 @@ import { loadGarden, saveGarden } from './save';
 import { U } from '../render/materials';
 import { advance } from './clock';
 import { applyLook } from './look';
-import { Shelf } from './ui/shelf';
+import { Shelf, hint } from './ui/shelf';
 import { ClockDial } from './ui/clockDial';
 import { Ghost } from './ui/ghost';
 import { Interact } from './ui/interact';
 import { createModeSwitch } from './ui/modes';
 import { shapePlaceable, shapeTool } from './placeShapes';
-import { occupied, plantPlaceable, plantTool } from './brush';
+import { clearTool, occupied, plantPlaceable, plantTool } from './brush';
 import { pathPlaceable, pathTool } from './paths';
 import { ShelfStore } from './shelfStore';
 import { BuildingView } from './view/buildingView';
@@ -33,6 +33,7 @@ import { SKY } from '../render/sky';
 import type { Placement } from '../world/terrain';
 import { GRAPHICS, GRAPHICS_KEY, loadGraphics, type GraphicsId } from './graphics';
 import { Menus } from './ui/menus';
+import { DebugPanel } from './ui/debug';
 
 async function start() {
   const app = document.getElementById('app')!;
@@ -55,24 +56,43 @@ async function start() {
   const worker = new Worker(new URL('./terrain/worker.ts', import.meta.url), { type: 'module' });
   let gen = 0;
   let framed = false;
+  /** 作り直しの具合（デバッグ画面に出す） */
+  const terrainStats = { ms: 0, chunks: 0, builds: 0 };
+  // 作り直しは 1 つずつ。作っている間に来た依頼は最後の 1 つだけ待たせ、返事が来たらすぐ送る
+  // （なぞっている間も、返事が届くたびに地形が変わって見える。ワーカーは前の返事からの差分の区画だけ送るので、返事は全部使う）
+  let inFlight = false;
+  let queued: BuildRequest | null = null;
+  const send = (req: BuildRequest) => {
+    if (inFlight) { queued = req; return; }
+    inFlight = true;
+    worker.postMessage(req);
+  };
   worker.onmessage = (ev: MessageEvent<BuildResult>) => {
     const r = ev.data;
-    if (r.type !== 'built' || r.gen !== gen) return; // 古い依頼の返事は捨てる
+    if (r.type !== 'built') return;
+    inFlight = false;
+    if (queued) { const q = queued; queued = null; send(q); }
     if (r.models) view.setModels(r.models);
     world = r.world;
     genDecor = { trees: r.trees, flowers: r.flowers };
-    view.setTerrain(r.world, r.chunks);
+    decorCols = new Set([...r.trees, ...r.flowers].map((p) => Math.floor(p.x) + Math.floor(p.z) * FRAME));
+    terrainStats.ms = r.ms; terrainStats.chunks = r.chunks.length; terrainStats.builds++;
+    view.setTerrain(r.world, r.chunks, r.all);
     view.setDecor(r.world.size, r.trees, r.flowers);
     for (const f of onWorld) f(r.world);
     for (const f of onGarden) f(history.current);
     interact.refreshGhost();
+    const gb = boundsOf(history.current.plots);
     if (!framed) {
       framed = true;
       const pr = plotRect(START_PLOT);
       s.frame((pr.x0 + pr.x1) / 2 - FRAME / 2, (pr.z0 + pr.z1) / 2 - FRAME / 2, PLOT);
     }
+    s.setExtent(Math.max(PLOT, gb.w, gb.d));
   };
-  // 地形を作り直すのは、種と形が変わった時だけ
+  /** 今、生成の木と花がある列（伐採に使う） */
+  let decorCols = new Set<number>();
+  // 地形を作り直すのは、種と形・ならす列・区画・伐採が変わった時だけ
   let builtKey = '';
   const rebuild = (g: GardenState) => {
     // 森・花畑がある時だけ、建物の足元と道（木や花を生やさない列）も作り直しの材料になる
@@ -80,10 +100,10 @@ async function start() {
     const blocked = plantShapes ? [...new Set([...buildingColsOf(g, shelfStore), ...g.paths.flatMap((p) => p.cols)])].sort((a, b) => a - b) : [];
     // ならす列：整地のなぞり → 建物の足元（建物が後なので、整地より建物の足元が勝つ）
     const flats: Flat[] = [...g.levels.map((l) => ({ cols: l.cols, h: l.h })), ...buildingFlats(g, shelfStore)];
-    const key = JSON.stringify([g.seed, g.shapes, blocked, flats]);
+    const key = JSON.stringify([g.seed, g.shapes, blocked, flats, g.plots, g.cleared]);
     if (key === builtKey) return false;
     builtKey = key;
-    worker.postMessage({ type: 'build', gen: ++gen, seed: g.seed, shapes: g.shapes, blocked, flats } satisfies BuildRequest);
+    send({ type: 'build', gen: ++gen, seed: g.seed, shapes: g.shapes, blocked, flats, plots: g.plots, cleared: g.cleared });
     return true;
   };
   // 変更から 1 秒まとめて保存する
@@ -126,7 +146,7 @@ async function start() {
   const interact = new Interact({
     scene: s, history, world: () => world, ghost, shelf, uiRoot: ui, changed,
     placeables: [buildingPlaceable(shelfStore), shapePlaceable((id) => shelfStore.design(id)), plantPlaceable(buildingCols), pathPlaceable],
-    tools: { building: buildingTool(shelfStore), shape: shapeTool((id) => shelfStore.design(id)), plant: plantTool(buildingCols), path: pathTool((g) => occupied(g, buildingCols)), level: levelTool() },
+    tools: { building: buildingTool(shelfStore), shape: shapeTool((id) => shelfStore.design(id)), plant: plantTool(buildingCols), path: pathTool((g) => occupied(g, buildingCols)), level: levelTool(), clear: clearTool(() => decorCols) },
   });
   // 建物のタブ：棚の建物を選んで置く。棚から消すと、置いた分も片付ける
   shelf.renderBuilding = (pane, current) => {
@@ -156,6 +176,23 @@ async function start() {
       pane.append(wrap);
     }
     pane.append(aiButton);
+  };
+  // 土地のタブ：5×5 の区画の地図。開いた区画のとなりを押すと広がる
+  shelf.renderLand = (pane) => {
+    const g = history.current, can = new Set(openable(g.plots));
+    const grid = document.createElement('div');
+    grid.className = 'landGrid';
+    for (let p = 0; p < PLOTS_PER_SIDE * PLOTS_PER_SIDE; p++) {
+      const b = document.createElement('button');
+      if (isOpen(g.plots, p)) { b.className = 'open'; b.disabled = true; b.title = '開いた土地'; }
+      else if (can.has(p)) {
+        b.textContent = '＋';
+        b.title = 'この区画を開いて、土地を広げる';
+        b.onclick = () => { history.push({ ...history.current, plots: history.current.plots | (1 << p) }); changed(); shelf.render(); };
+      } else b.disabled = true;
+      grid.append(b);
+    }
+    pane.append(grid, hint('となりの「＋」を押すと、土地が広がります（Ctrl+Z で戻せます）'));
   };
   // AI に頼む窓
   const aiPanel = new AiPanel(shelfStore);
@@ -198,6 +235,17 @@ async function start() {
   };
   applyGraphics(graphics);
 
+  // 開発用のデバッグ画面（F3）
+  const debug = new DebugPanel({
+    scene: s, garden: () => history.current, terrain: terrainStats, life: () => life.debug,
+    callVisitor: () => life.debugCall(), allVisitors: () => life.debugAll(), clearVisitors: () => life.debugClear(),
+    openAllPlots: () => { history.push({ ...history.current, plots: ALL_PLOTS }); changed(); shelf.render(); },
+    rebuild: () => { builtKey = ''; rebuild(history.current); },
+    backend: backendIsWebGPU ? 'WebGPU' : 'WebGL2',
+  });
+  ui.append(debug.root);
+  window.addEventListener('keydown', (e) => { if (e.key === 'F3') { e.preventDefault(); debug.toggle(); } });
+
   // タイトル画面と Esc のメニュー
   s.controls.autoRotateSpeed = 0.6;
   const menus = new Menus({
@@ -210,6 +258,7 @@ async function start() {
     },
     graphics: () => graphics,
     setGraphics: applyGraphics,
+    debug: { shown: () => debug.shown, set: (on) => debug.set(on) },
     onTitle: (shown) => {
       s.controls.autoRotate = shown;
       if (shown) { modes.set('view'); aiPanel.close(); }
@@ -236,7 +285,6 @@ async function start() {
   window.addEventListener('keyup', (e) => held.delete(e.code));
   window.addEventListener('blur', () => held.clear());
   const camFwd = new THREE.Vector3(), camRight = new THREE.Vector3(), camMove = new THREE.Vector3();
-  const gardenRect = plotRect(START_PLOT);
   const walkCamera = (dt: number) => {
     if (!held.size || menus.open) { if (menus.open) held.clear(); return; }
     s.camera.getWorldDirection(camFwd);
@@ -249,10 +297,10 @@ async function start() {
     // 速さは注視点までの距離に比例（遠くから見ている時は速く）
     const speed = s.camera.position.distanceTo(s.controls.target) * 0.8;
     camMove.copy(camFwd).multiplyScalar(f).addScaledVector(camRight, r).normalize().multiplyScalar(speed * dt);
-    // 注視点は箱庭の区画（と少しの外）から出さない
-    const t = s.controls.target, m = 16;
-    const nx = THREE.MathUtils.clamp(t.x + camMove.x, gardenRect.x0 - FRAME / 2 - m, gardenRect.x1 - FRAME / 2 + m);
-    const nz = THREE.MathUtils.clamp(t.z + camMove.z, gardenRect.z0 - FRAME / 2 - m, gardenRect.z1 - FRAME / 2 + m);
+    // 注視点は開いた土地（と少しの外）から出さない
+    const t = s.controls.target, m = 16, gb = boundsOf(history.current.plots);
+    const nx = THREE.MathUtils.clamp(t.x + camMove.x, gb.x0 - FRAME / 2 - m, gb.x1 - FRAME / 2 + m);
+    const nz = THREE.MathUtils.clamp(t.z + camMove.z, gb.z0 - FRAME / 2 - m, gb.z1 - FRAME / 2 + m);
     camMove.set(nx - t.x, 0, nz - t.z);
     t.add(camMove);
     s.camera.position.add(camMove);
@@ -272,7 +320,7 @@ async function start() {
     U.now.value = timer.getElapsed();
     // 時刻は記録せずに進める（取り消しの対象ではない）。30 秒ごとに保存
     const g = history.current;
-    const time = advance(g.time, dt * 1000, new Date());
+    const time = advance(g.time, dt * 1000 * debug.timeScale, new Date());
     if (time !== g.time) history.replace({ ...g, time });
     timeSaveT += dt;
     if (timeSaveT > 30) { timeSaveT = 0; saveGarden(history.current); }
@@ -281,6 +329,7 @@ async function start() {
     applyLook(history.current.time, s);
     view.showFlowers(history.current.time.season !== 3);
     walkCamera(dt);
+    debug.update(dt);
     interact.placeBar();
     buildingView.update(Date.now());
     const t = history.current.time;

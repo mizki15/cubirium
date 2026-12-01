@@ -54,7 +54,8 @@ export class TerrainView {
   private typeTex: THREE.Data3DTexture | null = null;
   private treeGeos: THREE.BufferGeometry[] = [];
   private flowerGeos = [0, 1, 2].map((v) => buildLowPolyFlower(v));
-  private chunkMeshes: THREE.Mesh[] = [];
+  /** 区画（"cx,cz"）ごとの地面と水のメッシュ */
+  private chunkMeshes = new Map<string, [THREE.Mesh, THREE.Mesh]>();
   private decor: THREE.InstancedMesh[] = [];
   private plantDecor: THREE.InstancedMesh[] = [];
   private pathMesh: THREE.InstancedMesh | null = null;
@@ -75,34 +76,53 @@ export class TerrainView {
   }
 
   /** 地形を入れ替える */
-  setTerrain(w: WorldData, chunks: ChunkMesh[]) {
-    this.typeTex?.dispose();
-    const tex = new THREE.Data3DTexture(w.voxels, w.size, w.size, w.height);
-    tex.format = THREE.RedFormat;
-    tex.type = THREE.UnsignedByteType;
-    tex.minFilter = tex.magFilter = THREE.NearestFilter;
-    tex.unpackAlignment = 1;
-    tex.needsUpdate = true;
-    this.typeTex = tex;
-    this.terrainMat?.dispose();
-    this.dims = { size: w.size, height: w.height };
-    this.terrainMat = createTerrainMaterial(tex, w.size, w.height, this.style.lite, this.style.toon, this.style.toonLite);
+  /**
+   * 地形を差し替える。chunks は変わった区画のメッシュだけ、all は今ある区画（無くなった区画のメッシュは消す）。
+   * ブロックの種類の 3D テクスチャは、大きさが同じなら中身だけ入れ替える（材質を作り直すとシェーダーの作り直しで止まる）
+   */
+  setTerrain(w: WorldData, chunks: ChunkMesh[], all: readonly [number, number][] = chunks.map((c) => [c.cx, c.cz])) {
+    if (this.typeTex && this.terrainMat && this.dims && this.dims.size === w.size && this.dims.height === w.height) {
+      this.typeTex.image.data = w.voxels;
+      this.typeTex.needsUpdate = true;
+    } else {
+      this.typeTex?.dispose();
+      const tex = new THREE.Data3DTexture(w.voxels, w.size, w.size, w.height);
+      tex.format = THREE.RedFormat;
+      tex.type = THREE.UnsignedByteType;
+      tex.minFilter = tex.magFilter = THREE.NearestFilter;
+      tex.unpackAlignment = 1;
+      tex.needsUpdate = true;
+      this.typeTex = tex;
+      const oldMat = this.terrainMat;
+      this.dims = { size: w.size, height: w.height };
+      this.terrainMat = createTerrainMaterial(tex, w.size, w.height, this.style.lite, this.style.toon, this.style.toonLite);
+      for (const [t] of this.chunkMeshes.values()) t.material = this.terrainMat;
+      oldMat?.dispose();
+    }
     U.waterLevel.value = w.waterLevel;
     U.worldSize.value = w.size;
     U.detail.value = 4;
 
-    for (const m of this.chunkMeshes) { this.group.remove(m); m.geometry.dispose(); }
-    this.chunkMeshes = [];
+    const keep = new Set(all.map(([x, z]) => `${x},${z}`));
+    const drop = (key: string) => {
+      const ms = this.chunkMeshes.get(key);
+      if (!ms) return;
+      for (const m of ms) { this.group.remove(m); m.geometry.dispose(); }
+      this.chunkMeshes.delete(key);
+    };
+    for (const key of [...this.chunkMeshes.keys()]) if (!keep.has(key)) drop(key);
     const half = w.size / 2;
     for (const c of chunks) {
-      const terrain = new THREE.Mesh(toGeometry(c.terrain), this.terrainMat);
+      const key = `${c.cx},${c.cz}`;
+      drop(key);
+      const terrain = new THREE.Mesh(toGeometry(c.terrain), this.terrainMat!);
       terrain.castShadow = terrain.receiveShadow = true;
       terrain.position.set(-half, 0, -half);
       const water = new THREE.Mesh(toGeometry(c.water), this.waterMat);
       water.position.set(-half, 0, -half);
       water.renderOrder = 1;
       this.group.add(terrain, water);
-      this.chunkMeshes.push(terrain, water);
+      this.chunkMeshes.set(key, [terrain, water]);
     }
   }
 

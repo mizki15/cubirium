@@ -1,6 +1,6 @@
 /**
  * つくるモードの操作：道具で置く、置いた物を選んで動かす・回す・片付ける、取り消し。
- * 左ドラッグは視点（Shift で平行移動）、右ボタンで置く（押したままなぞると、ブラシ・整地・道）。
+ * 左ドラッグは視点（Shift で平行移動）、右ボタンで置く（押したままなぞると、ブラシ・伐採・整地・道）。
  * クリック（動かさずに離す）は、道具を持っていなければ物を選ぶ
  * 物の種類ごとの決まりは Placeable（選ぶ・動かす）と ToolHandler（置く）に分け、ここは手順だけを持つ
  */
@@ -31,7 +31,8 @@ export interface Placeable {
 /** 道具の決まり（置く） */
 export interface ToolHandler {
   preview(tool: Tool, x: number, z: number, rot: number, g: GardenState, w: WorldData, start: { x: number; z: number } | null): { cols: number[]; ok: boolean };
-  place(tool: Tool, x: number, z: number, rot: number, g: GardenState, w: WorldData, start: { x: number; z: number } | null): GardenState | null;
+  /** prev：なぞりの中で、前に置いた列（なぞりの始まりは null） */
+  place(tool: Tool, x: number, z: number, rot: number, g: GardenState, w: WorldData, start: { x: number; z: number } | null, prev?: { x: number; z: number } | null): GardenState | null;
   /** 右ドラッグで続けて置く（木と花のブラシ・整地）。start はなぞり始めの列 */
   drag?: boolean;
   /** 右ボタンを押した所から離した所まで（道） */
@@ -58,6 +59,7 @@ export class Interact {
   private start: { x: number; z: number } | null = null; // 道の始まり
   private stroke: GardenState | null = null; // ブラシのなぞりを始める前の状態
   private strokeStart: { x: number; z: number } | null = null;
+  private strokePrev: { x: number; z: number } | null = null;
   private down: { x: number; y: number; button: number } | null = null;
   private hoverCol: { x: number; z: number } | null = null;
   private bar = document.createElement('div');
@@ -113,6 +115,7 @@ export class Interact {
     if (h.drag) {
       this.stroke = this.d.history.current;
       this.strokeStart = c;
+      this.strokePrev = null;
       this.d.scene.renderer.domElement.setPointerCapture?.(e.pointerId);
       this.brush(c);
     } else if (h.twoPoint) {
@@ -166,7 +169,10 @@ export class Interact {
   private brush(c: { x: number; z: number }) {
     const tool = this.d.shelf.current, h = this.handler, w = this.d.world();
     if (!tool || !h || !w || !this.stroke) return;
-    const next = h.place(tool, c.x, c.z, this.rot, this.d.history.current, w, this.strokeStart);
+    const p = this.strokePrev;
+    if (p && p.x === c.x && p.z === c.z) return; // 同じ列の上では何もしない
+    const next = h.place(tool, c.x, c.z, this.rot, this.d.history.current, w, this.strokeStart, p);
+    this.strokePrev = c;
     if (next) {
       this.d.history.replace(next);
       this.d.changed();
@@ -177,7 +183,8 @@ export class Interact {
     const base = this.stroke, cur = this.d.history.current;
     this.stroke = null;
     this.strokeStart = null;
-    if (base && (base.plants !== cur.plants || base.levels !== cur.levels)) this.d.history.pushFrom(base, cur);
+    this.strokePrev = null;
+    if (base && (base.plants !== cur.plants || base.levels !== cur.levels || base.paths !== cur.paths || base.cleared !== cur.cleared)) this.d.history.pushFrom(base, cur);
   }
 
   private onKey(e: KeyboardEvent) {

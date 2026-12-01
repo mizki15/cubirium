@@ -63,7 +63,9 @@ export function shapeTool(design: DesignOf): ToolHandler {
     place(tool, x, z, rot, g, w) {
       const s = make(tool, x, z, rot);
       if (!s || !canPlaceShape(s, w, buildingCols(g, design))) return null;
-      return { ...g, shapes: [...g.shapes, s] };
+      // 新しく置いた森・花畑には、前に伐採した所にもまた生える
+      const fp = new Set(footprint(s));
+      return { ...g, shapes: [...g.shapes, s], cleared: g.cleared.some((c) => fp.has(c)) ? g.cleared.filter((c) => !fp.has(c)) : g.cleared };
     },
   };
 }
