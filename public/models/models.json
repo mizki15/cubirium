@@ -1,3 +1,13 @@
 {
-  "files": []
+  "files": [
+    "desk_mug.glb",
+    "desk_books.glb",
+    "desk_notebook.glb",
+    "desk_pencils.glb",
+    "desk_succulent.glb",
+    "desk_sticky_notes.glb",
+    "desk_scissors.glb",
+    "desk_glasses.glb",
+    "desk_lamp.glb"
+  ]
 }
