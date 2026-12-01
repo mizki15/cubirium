@@ -4,7 +4,7 @@
  */
 import * as THREE from 'three/webgpu';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { DESK_WOOD, woodMaterial } from './wood';
+import { deskWoodMaterial } from './wood';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { BOARD_THICK, type CaseBox } from './glassCase';
 
@@ -22,7 +22,7 @@ export class Room {
     scene.environment = env;
     scene.background = env;
     scene.backgroundBlurriness = 0.35;
-    this.desk = new THREE.Mesh(new THREE.BufferGeometry(), woodMaterial(DESK_WOOD));
+    this.desk = new THREE.Mesh(new THREE.BufferGeometry(), deskWoodMaterial());
     this.desk.receiveShadow = true;
     this.desk.name = 'desk';
     scene.add(this.desk);

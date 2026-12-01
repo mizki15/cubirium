@@ -1,5 +1,5 @@
 /**
- * 箱庭のガラスのケース：木の底板（ガラスより少し大きい）の上に、滑らかなガラスの板（四方の壁と天井）を立てる。
+ * 箱庭のガラスのケース：真鍮の底板（ガラスより少し大きい）の上に、滑らかなガラスの板（四方の壁と天井）を立てる。
  * ガラスは厚みのある板で、色を持たず、部屋の映り込みと光の照り返しだけを背景に足して光らせる（艶）。
  * 斜めから見るほど映り込みが強く（フレネル）、カメラの方を向いた板は映り込みを消して透かす（中を見やすく）。
  * 影は落とさず、選ぶ・置く操作にも関わらない（置く場所は地面の高さから決めているため）
@@ -7,7 +7,7 @@
 import * as THREE from 'three/webgpu';
 import { abs, dot, float, mix, normalView, positionViewDirection, pow, uniform } from 'three/tsl';
 import { FRAME, boundsOf, isOpenCol } from '../../world/plots';
-import { BOARD_WOOD, woodMaterial } from './wood';
+import { brassMaterial } from './brass';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 
 /** 区画のまわりの余白（列） */
@@ -68,7 +68,7 @@ export class GlassCase {
       this.panels.push({ mesh, out, center: new THREE.Vector3(), fade });
       this.group.add(mesh);
     }
-    this.board = new THREE.Mesh(new THREE.BufferGeometry(), woodMaterial(BOARD_WOOD));
+    this.board = new THREE.Mesh(new THREE.BufferGeometry(), brassMaterial());
     this.board.castShadow = this.board.receiveShadow = true;
     this.group.add(this.board);
     this.group.name = 'glassCase';
@@ -95,10 +95,10 @@ export class GlassCase {
       p.mesh.geometry = g.translate(c.x, c.y, c.z);
       p.center.copy(c);
     });
-    // 底板：ガラスより少し大きい木の板。上面が地面の底（高さ 0）
+    // 底板：ガラスより少し大きい真鍮の板。上面が地面の底（高さ 0）
     this.board.geometry.dispose();
-    // 角を丸めた板（写真のような木の板に見えるよう）
-    this.board.geometry = new RoundedBoxGeometry(w + 2 * (t + BOARD_LIP), BOARD_THICK, d + 2 * (t + BOARD_LIP), 3, 0.5).translate(cx, b.y0 - BOARD_THICK / 2, cz);
+    // 角を少し丸めた真鍮の板
+    this.board.geometry = new RoundedBoxGeometry(w + 2 * (t + BOARD_LIP), BOARD_THICK, d + 2 * (t + BOARD_LIP), 3, 0.35).translate(cx, b.y0 - BOARD_THICK / 2, cz);
   }
 
   /** 毎フレーム：カメラの方を向いた板ほど透かす */
@@ -113,7 +113,7 @@ export class GlassCase {
 /** 板の映り込みの強さ（facing：板の外向きと、板からカメラへの向きの内積。こちらを向くほど 1） */
 export function panelFade(facing: number): number {
   const t = Math.min(1, Math.max(0, (facing - 0.1) / 0.5));
-  return 1 - 0.92 * t * t * (3 - 2 * t);
+  return 1 - 0.985 * t * t * (3 - 2 * t);
 }
 
 /** 箱の形をつなげて 1 つにする（位置と法線だけ） */

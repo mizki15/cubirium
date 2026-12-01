@@ -1,0 +1,3 @@
+wood_table_*.webp
+  "Wood Table 001" by Poly Haven (https://polyhaven.com/a/wood_table_001)
+  License: CC0 (public domain). Converted from the 1K JPG maps to WebP (color 1024, normal 1024, roughness 512 grayscale).
