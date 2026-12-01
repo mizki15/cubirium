@@ -8,6 +8,8 @@ import { FRAME } from '../../world/plots';
 export type GhostColor = 'ok' | 'bad' | 'selected';
 const COLORS: Record<GhostColor, number> = { ok: 0x7ee08a, bad: 0xff6b5e, selected: 0xffd84a };
 const MAX = 4096;
+/** 地面からの浮かせ方。地形の描き方は面のふちを丸く盛るので、低いと地面に埋もれて見えない */
+export const GHOST_LIFT = 0.3;
 
 export class Ghost {
   readonly mesh: THREE.InstancedMesh;
@@ -30,7 +32,7 @@ export class Ghost {
       if (n >= MAX) break;
       if (heights[c] <= 0) continue; // 島の外（空）には出さない
       const x = c % FRAME, z = Math.floor(c / FRAME);
-      this.mtx.makeTranslation(x + 0.5 - half, heights[c] + 0.06, z + 0.5 - half);
+      this.mtx.makeTranslation(x + 0.5 - half, heights[c] + GHOST_LIFT, z + 0.5 - half);
       this.mesh.setMatrixAt(n++, this.mtx);
     }
     this.mesh.count = n;

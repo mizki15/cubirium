@@ -8,7 +8,7 @@ import type { GardenState, PlacedBuilding } from './state';
 import type { ShelfStore } from './shelfStore';
 import type { Placeable, ToolHandler } from './ui/interact';
 import type { Flat } from './terrain/shapes';
-import { buildingBase, footprintOf, planGround } from './buildings';
+import { MAX_STEP, buildingBase, footprintOf, planGround, type GroundPlan } from './buildings';
 import { outlineCols } from './buildShape';
 import { occupied } from './brush';
 import { newId } from './placeShapes';
@@ -47,22 +47,34 @@ export function solidCached(d: BuildingDesign, x: number, z: number, rot: number
   return s;
 }
 
-/** 置けるか（置けるならならす高さも）：足元の地面・木と道・ほかの建物（立体） */
+/** 置けない理由の言葉 */
+export function reasonText(p: Pick<GroundPlan, 'reason' | 'step'>): string {
+  switch (p.reason) {
+    case 'outside': return '島の外にはみ出します';
+    case 'taken': return '植えた木・花・道と重なります';
+    case 'water': return '足元の大半が水の上です（陸に足が着く所へ）';
+    case 'steep': return `段差が大きすぎます（高さの差 ${p.step}。${MAX_STEP} までならならして置けます）`;
+    default: return '';
+  }
+}
+
+/** 置けるか（置けるならならす高さも。置けなければ理由も）：足元の地面・木と道・ほかの建物（立体） */
 function fits(shelf: ShelfStore, g: GardenState, w: WorldData, b: Omit<PlacedBuilding, 'id' | 'placedAt'>, except?: string) {
   const d = shelf.design(b.designId);
-  if (!d) return { cols: [], ok: false, ground: 0 };
+  if (!d) return { cols: [], ok: false, ground: 0, reason: '棚に無い建物です' };
   const cols = footprintOf(d, b.x, b.z, b.rot);
-  const no = { cols, ok: false, ground: 0 };
+  const no = (reason: string) => ({ cols, ok: false, ground: 0, reason });
   // 植えた木・道とは足元で比べる（建物どうしは下で立体に）
   const plan = planGround(w, cols, occupied(g));
-  if (!plan.ok || !plan.land.every((c) => w.walkable[c] === 1)) return no;
+  if (!plan.ok) return no(reasonText(plan));
+  if (!plan.land.every((c) => w.walkable[c] === 1)) return no('木や岩があります（伐採するか、別の所へ）');
   const me = solidCached(d, b.x, b.z, b.rot);
   for (const o of g.buildings) {
     if (o.id === except) continue;
     const od = shelf.design(o.designId);
-    if (od && solidsCollide(me, plan.ground, solidCached(od, o.x, o.z, o.rot), buildingBase(o, od, w.heights))) return no;
+    if (od && solidsCollide(me, plan.ground, solidCached(od, o.x, o.z, o.rot), buildingBase(o, od, w.heights))) return no(`ほかの建物（${od.name}）とぶつかります`);
   }
-  return { cols, ok: true, ground: plan.ground };
+  return { cols, ok: true, ground: plan.ground, reason: undefined as string | undefined };
 }
 
 export function buildingTool(shelf: ShelfStore): ToolHandler {
@@ -97,6 +109,7 @@ export function buildingPlaceable(shelf: ShelfStore): Placeable {
     cols: (g, id) => { const b = find(g, id), d = b && shelf.design(b.designId); return b && d ? footprintOf(d, b.x, b.z, b.rot) : []; },
     center: (g, id) => { const b = find(g, id); return b ? { x: b.x + 0.5, z: b.z + 0.5 } : null; },
     move(g, id, x, z, w) { const b = find(g, id); return b ? moved(g, w, { ...b, x, z }) : null; },
+    why(g, id, x, z, w) { const b = find(g, id); return b ? fits(shelf, g, w, { ...b, x, z }, id).reason ?? null : null; },
     rotate(g, id, w) { const b = find(g, id); return b ? moved(g, w, { ...b, rot: (b.rot + 1) % 4 }) : null; },
     remove: (g, id) => ({ ...g, buildings: g.buildings.filter((b) => b.id !== id) }),
   };

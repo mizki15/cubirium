@@ -65,3 +65,4 @@ body.title #ui > :not(.menus) { display: none !important; }
 .debug button { font-size: 12px; padding: 3px 8px; }
 body.title .debug { display: none; }
 .menuBox label.check { display: block; margin: 4px 0; font-size: 14px; }
+.why { position: fixed; pointer-events: none; font-size: 13px; padding: 4px 10px; color: #8a2b20; background: rgba(255, 246, 244, 0.94); z-index: 6; white-space: nowrap; }

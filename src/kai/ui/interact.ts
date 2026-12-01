@@ -26,11 +26,14 @@ export interface Placeable {
   move(g: GardenState, id: string, x: number, z: number, w: WorldData): GardenState | null;
   rotate(g: GardenState, id: string, w: WorldData): GardenState | null;
   remove(g: GardenState, id: string): GardenState;
+  /** 動かす先に置けない理由（無ければ null） */
+  why?(g: GardenState, id: string, x: number, z: number, w: WorldData): string | null;
 }
 
 /** 道具の決まり（置く） */
 export interface ToolHandler {
-  preview(tool: Tool, x: number, z: number, rot: number, g: GardenState, w: WorldData, start: { x: number; z: number } | null): { cols: number[]; ok: boolean };
+  /** reason：置けない時の理由（カーソルのそばに出す） */
+  preview(tool: Tool, x: number, z: number, rot: number, g: GardenState, w: WorldData, start: { x: number; z: number } | null): { cols: number[]; ok: boolean; reason?: string };
   /** prev：なぞりの中で、前に置いた列（なぞりの始まりは null） */
   place(tool: Tool, x: number, z: number, rot: number, g: GardenState, w: WorldData, start: { x: number; z: number } | null, prev?: { x: number; z: number } | null): GardenState | null;
   /** 右ドラッグで続けて置く（木と花のブラシ・整地）。start はなぞり始めの列 */
@@ -63,6 +66,9 @@ export class Interact {
   private down: { x: number; y: number; button: number } | null = null;
   private hoverCol: { x: number; z: number } | null = null;
   private bar = document.createElement('div');
+  /** 置けない理由（カーソルのそば） */
+  private why = document.createElement('div');
+  private pointer = { x: 0, y: 0 };
 
   constructor(private d: InteractDeps) {
     const el = d.scene.renderer.domElement;
@@ -76,7 +82,9 @@ export class Interact {
     this.bar.hidden = true;
     const b = (label: string, f: () => void) => { const x = document.createElement('button'); x.textContent = label; x.onclick = f; return x; };
     this.bar.append(b('✋ 動かす', () => { this.moving = true; this.bar.hidden = true; }), b('↻ 回す', () => this.rotateSelected()), b('🗑 片付ける', () => this.removeSelected()));
-    d.uiRoot.append(this.bar);
+    this.why.className = 'why panel';
+    this.why.hidden = true;
+    d.uiRoot.append(this.bar, this.why);
     d.shelf.onTool = () => { this.select(null); this.start = null; this.refreshGhost(); };
   }
 
@@ -100,6 +108,7 @@ export class Interact {
 
   private onMove(e: PointerEvent) {
     if (this.mode !== 'build') return;
+    this.pointer = { x: e.clientX, y: e.clientY };
     this.hoverCol = this.colAt(e);
     if (this.stroke && (e.buttons & 2) === 0) this.endStroke();
     if (this.stroke && this.hoverCol) this.brush(this.hoverCol);
@@ -184,7 +193,7 @@ export class Interact {
     this.stroke = null;
     this.strokeStart = null;
     this.strokePrev = null;
-    if (base && (base.plants !== cur.plants || base.levels !== cur.levels || base.paths !== cur.paths || base.cleared !== cur.cleared)) this.d.history.pushFrom(base, cur);
+    if (base && (base.plants !== cur.plants || base.levels !== cur.levels || base.paths !== cur.paths || base.cleared !== cur.cleared || base.shapes !== cur.shapes)) this.d.history.pushFrom(base, cur);
   }
 
   private onKey(e: KeyboardEvent) {
@@ -248,6 +257,7 @@ export class Interact {
   /** 見本と、選んだ物の操作の位置を合わせる（変化のたびと毎フレーム） */
   refreshGhost() {
     const w = this.d.world(), g = this.d.history.current, gh = this.d.ghost;
+    this.showWhy(null);
     if (!w || this.mode !== 'build') { gh.hide(); this.bar.hidden = true; return; }
     const tool = this.d.shelf.current, h = this.handler, c = this.hoverCol;
     if (this.moving && this.selected && c) {
@@ -258,6 +268,7 @@ export class Interact {
         // 動かした先に置けるかを試して、置けなければ赤
         const ok = !!p.move(g, this.selected.id, c.x, c.z, w);
         gh.show(p.cols(g, this.selected.id).map((k) => k + dx + dz * FRAME), w.heights, ok ? 'ok' : 'bad');
+        if (!ok) this.showWhy(p.why?.(g, this.selected.id, c.x, c.z, w) ?? 'ここには動かせません');
       }
       return;
     }
@@ -269,9 +280,18 @@ export class Interact {
     if (tool && h && c) {
       const pv = h.preview(tool, c.x, c.z, this.rot, g, w, this.start);
       gh.show(pv.cols, w.heights, pv.ok ? 'ok' : 'bad');
+      if (!pv.ok && pv.reason) this.showWhy(pv.reason);
       return;
     }
     gh.hide();
+  }
+
+  private showWhy(text: string | null) {
+    this.why.hidden = !text;
+    if (!text) return;
+    this.why.textContent = `置けません：${text}`;
+    this.why.style.left = `${this.pointer.x + 16}px`;
+    this.why.style.top = `${this.pointer.y + 18}px`;
   }
 
   /** 操作の帯を、選んだ物の上に出す */

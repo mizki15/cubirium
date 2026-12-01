@@ -6,7 +6,7 @@ import type { BuildingDesign } from '../build/geoParse';
 import { FRAME } from '../world/plots';
 import type { WorldData } from '../world/terrain';
 import { moveShape, removeShape, type GardenState } from './state';
-import { changesGround, footprint, type PlacedShape } from './terrain/shapes';
+import { SHAPE_RADIUS, changesGround, footprint, type PlacedShape } from './terrain/shapes';
 import { footprintOf } from './buildings';
 import type { Placeable, ToolHandler } from './ui/interact';
 
@@ -52,17 +52,31 @@ export function moveShapeChecked(g: GardenState, id: string, x: number, z: numbe
   return next;
 }
 
+/**
+ * 地形の形を置く。右クリックで 1 つ、右ドラッグでなぞると、半径くらいの間をあけて続けて置く
+ * （丘が連なる・池がつながる・小川が流れる）。小川はなぞった向きにそろえる
+ */
 export function shapeTool(design: DesignOf): ToolHandler {
+  let last: { x: number; z: number } | null = null; // このなぞりで最後に置いた所
   const make = (tool: Parameters<ToolHandler['place']>[0], x: number, z: number, rot: number): PlacedShape | null =>
     (tool.kind === 'shape' ? { id: newId('shape'), kind: tool.shape, size: tool.size, x, z, rot } : null);
   return {
+    drag: true,
     preview(tool, x, z, rot, g, w) {
       const s = make(tool, x, z, rot);
-      return s ? { cols: footprint(s), ok: canPlaceShape(s, w, buildingCols(g, design)) } : { cols: [], ok: false };
+      if (!s) return { cols: [], ok: false };
+      const ok = canPlaceShape(s, w, buildingCols(g, design));
+      return { cols: footprint(s), ok, reason: ok ? undefined : !onLand(w, x, z) ? '島の外には置けません' : '建物の足元にかかります（池・丘・小川）' };
     },
-    place(tool, x, z, rot, g, w) {
-      const s = make(tool, x, z, rot);
+    place(tool, x, z, rot, g, w, _start, prev) {
+      if (!prev) last = null; // なぞりの始まり
+      if (tool.kind !== 'shape') return null;
+      if (last && Math.hypot(x - last.x, z - last.z) < SHAPE_RADIUS[tool.size]) return null;
+      // 小川：なぞっている時は、前に置いた所からの向きにそろえる
+      const r = tool.shape === 'stream' && last ? (Math.abs(z - last.z) > Math.abs(x - last.x) ? 1 : 0) : rot;
+      const s = make(tool, x, z, r);
       if (!s || !canPlaceShape(s, w, buildingCols(g, design))) return null;
+      last = { x, z };
       // 新しく置いた森・花畑には、前に伐採した所にもまた生える
       const fp = new Set(footprint(s));
       return { ...g, shapes: [...g.shapes, s], cleared: g.cleared.some((c) => fp.has(c)) ? g.cleared.filter((c) => !fp.has(c)) : g.cleared };

@@ -61,4 +61,16 @@ describe('建物', () => {
     expect(size(a)[0]).not.toBe(size(a)[1]);
     expect(size(b)).toEqual([...size(a)].reverse());
   });
+
+  it('置けない時は、理由がわかる', () => {
+    const cols = footprintOf(SAMPLE_HUT, 150, 150, 0);
+    expect(planGround(ground(), cols, new Set()).reason).toBeUndefined();
+    const high = ground(); high.heights[cols[1]] = 22;
+    expect(planGround(high, cols, new Set())).toMatchObject({ reason: 'steep', step: 6 });
+    expect(planGround(ground(9), cols, new Set()).reason).toBe('water');
+    expect(planGround(ground(), cols, new Set([cols[0]])).reason).toBe('taken');
+    const sky = ground(); sky.heights[cols[0]] = 0;
+    expect(planGround(sky, cols, new Set()).reason).toBe('outside');
+  });
 });
+

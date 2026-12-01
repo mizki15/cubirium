@@ -29,7 +29,11 @@ export function footprintOf(d: BuildingDesign, x: number, z: number, rot: number
 export const MAX_STEP = 4;
 
 /** 置く時の足元の計画：陸の列は ground の高さにならし、水の列（橋の下）はそのまま */
-export interface GroundPlan { ok: boolean; ground: number; land: number[]; water: number[] }
+export interface GroundPlan {
+  ok: boolean; ground: number; land: number[]; water: number[];
+  /** 置けない理由：島の外・物と重なる・水の上ばかり・段差が大きい。step は陸の高さの差 */
+  reason?: 'outside' | 'taken' | 'water' | 'steep'; step?: number;
+}
 
 /**
  * 置けるか、置くならどの高さにならすか。
@@ -38,16 +42,18 @@ export interface GroundPlan { ok: boolean; ground: number; land: number[]; water
  */
 export function planGround(w: { heights: Int16Array; waterLevel: number }, cols: readonly number[], taken: ReadonlySet<number>): GroundPlan {
   const land: number[] = [], water: number[] = [];
-  const no = { ok: false, ground: 0, land, water };
-  if (!cols.length) return no;
+  const no = (reason: GroundPlan['reason'], step?: number): GroundPlan => ({ ok: false, ground: 0, land, water, reason, step });
+  if (!cols.length) return no('outside');
   for (const c of cols) {
     const h = w.heights[c];
-    if (h <= 0 || taken.has(c)) return no;
+    if (h <= 0) return no('outside');
+    if (taken.has(c)) return no('taken');
     (h < w.waterLevel ? water : land).push(c);
   }
-  if (land.length * 4 < cols.length) return no;
+  if (land.length * 4 < cols.length) return no('water');
   const hs = land.map((c) => w.heights[c]).sort((a, b) => a - b);
-  if (hs[hs.length - 1] - hs[0] > MAX_STEP) return no;
+  const step = hs[hs.length - 1] - hs[0];
+  if (step > MAX_STEP) return no('steep', step);
   return { ok: true, ground: hs[Math.floor(hs.length / 2)], land, water };
 }
 

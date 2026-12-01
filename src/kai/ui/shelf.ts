@@ -80,7 +80,7 @@ export class Shelf {
       }
       body.append(sizes);
       body.append(this.btn('🟫 整地', tool?.kind === 'level', () => this.setTool({ kind: 'level' }), '押し始めた所の高さに、なぞった地面をそろえます'));
-      body.append(hint(tool?.kind === 'level' ? '右ドラッグでならします' : '右クリックで置きます'));
+      body.append(hint(tool?.kind === 'level' ? '右ドラッグでならします' : '右クリックで置きます。右ドラッグでなぞると続けて置けます'));
     } else if (this.tab === 'plant') {
       for (const k of Object.keys(PLANT_NAMES) as PlantKind[]) body.append(this.btn(PLANT_NAMES[k], tool?.kind === 'plant' && tool.plant === k, () => this.setTool({ kind: 'plant', plant: k })));
       body.append(this.btn('🪓 伐採', tool?.kind === 'clear', () => this.setTool({ kind: 'clear' }), 'なぞった所の木と花を消します'));
