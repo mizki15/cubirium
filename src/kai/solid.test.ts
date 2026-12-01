@@ -88,5 +88,32 @@ describe('建物の立体の形', () => {
     expect(walkable[col(150, 150)]).toBe(0);
     expect(blocked.has(col(150, 150))).toBe(true);
   });
+
+  it('台座の上に柱とアーチが乗った門は、アーチの下を通れる。柱のそばは歩けない', () => {
+    const GATE = design([
+      { name: 'stone_base', pivot: [0, 0, 0], cubes: [{ origin: [-88, 0, -56], size: [176, 4, 112] }] },
+      { name: 'stone', pivot: [0, 0, 0], cubes: [
+        { origin: [-80, 4, -24], size: [32, 96, 48] }, { origin: [48, 4, -24], size: [32, 96, 48] }, // 柱（x −5〜−3・3〜5）
+        { origin: [-80, 64, -24], size: [160, 36, 48] }, // アーチの上（高さ 4〜6.25）
+      ] },
+    ]);
+    const heights = new Int16Array(FRAME * FRAME).fill(16), walkable = new Uint8Array(FRAME * FRAME).fill(1);
+    overlayBuildings(heights, walkable, [{ solid: solidOf(GATE, 150, 150, 0), base: 16, ground: groundCols(GATE, 150, 150, 0) }]);
+    expect(walkable[col(150, 150)]).toBe(1); // アーチの真下
+    expect(walkable[col(149, 150)]).toBe(1);
+    expect(heights[col(150, 150)]).toBe(16); // 台座は薄いので、地面の高さで歩く
+    expect(walkable[col(146, 150)]).toBe(0); // 柱
+    expect(walkable[col(148, 150)]).toBe(0); // 柱のとなり（体がめり込む）
+    expect(walkable[col(150, 145)]).toBe(1); // 台座の手前
+  });
+
+  it('飛ぶ生き物が見る高さ：壁や柱の列は建物のてっぺん、門の下は地面のまま', () => {
+    const heights = new Int16Array(FRAME * FRAME).fill(16), walkable = new Uint8Array(FRAME * FRAME).fill(1);
+    const fly = heights.slice();
+    overlayBuildings(heights, walkable, [{ solid: solidOf(EAVES, 170, 150, 0), base: 16, ground: groundCols(EAVES, 170, 150, 0) }], fly);
+    expect(fly[col(170, 150)]).toBe(20); // 16 + 屋根の上 3.5（切り上げ）
+    expect(fly[col(166, 150)]).toBe(16); // 屋根の張り出しの下は高いので、そのまま
+    expect(heights[col(170, 150)]).toBe(16); // 歩く高さ・土地の数えは変えない
+  });
 });
 

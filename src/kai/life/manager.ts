@@ -60,9 +60,10 @@ export class LifeManager {
   sync(g: GardenState, w: WorldData, gen: { trees: Placement[]; flowers: Placement[] }) {
     // 生き物が歩く世界：建物の足元と、植えた木の列は歩けない（地形のワーカーは知らないので、ここで消す）。
     // 橋や縁台の低い床は、床の高さで歩ける（地形の配列は描画と共有なので写しを書き換える）
-    const walkable = w.walkable.slice(), heights = w.heights.slice();
-    if (!this.world) this.world = { ...w, walkable, heights, trees: [], flowers: [] };
-    else Object.assign(this.world, { ...w, walkable, heights });
+    // 生き物が見る高さ（fly）には建物の壁・柱の高さも入れる（飛ぶ生き物が壁を突き抜けない）。土地の数えは heights で
+    const walkable = w.walkable.slice(), heights = w.heights.slice(), fly = w.heights.slice();
+    if (!this.world) this.world = { ...w, walkable, heights: fly, trees: [], flowers: [] };
+    else Object.assign(this.world, { ...w, walkable, heights: fly });
     const lw = this.world;
     this.houses = g.buildings.flatMap((b) => {
       const d = this.d.design(b.designId);
@@ -71,7 +72,7 @@ export class LifeManager {
     const buildingCols = overlayBuildings(heights, walkable, g.buildings.flatMap((b) => {
       const d = this.d.design(b.designId);
       return d ? [{ solid: solidCached(d, b.x, b.z, b.rot), base: buildingBase(b, d, w.heights), ground: footprintOf(d, b.x, b.z, b.rot) }] : [];
-    }));
+    }), fly);
     const userTrees: Placement[] = [], userFlowers: number[] = [];
     for (const p of g.plants) {
       if (p.kind === 'flower') userFlowers.push(colOf(p.x, p.z));
@@ -81,7 +82,7 @@ export class LifeManager {
     for (const c of this.trees.keys()) walkable[c] = 0;
     const lights: Light[] = this.houses.filter((h) => h.character.light > 0).map((h) => ({ x: h.x, z: h.z, r: lightReach(h.character.light) }));
     this.input = {
-      world: lw,
+      world: { ...lw, heights }, // 土地の数え・すみか探しは、建物の高さを入れない地面で
       flowerCols: [...gen.flowers.map((f) => colOf(f.x, f.z)), ...userFlowers],
       treeCols: new Set(this.trees.keys()),
       farmland: new Set(), crops: 0,
