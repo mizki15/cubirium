@@ -1,0 +1,5 @@
+artist_workshop_rgb.webp / artist_workshop_m.webp
+  "Artist Workshop" HDRI by Poly Haven (https://polyhaven.com/a/artist_workshop)
+  License: CC0 (public domain).
+  Converted from the 1K Radiance .hdr: color (gamma 1/2.2) in *_rgb.webp, brightness multiplier in *_m.webp (lossless).
+  Decode: linear = (rgb/255)^2.2 * (m/255) * 64  (src/kai/view/hdri.ts)

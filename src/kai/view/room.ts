@@ -1,10 +1,11 @@
 /**
- * 部屋：箱庭が置いてある木の机と、部屋の光（three.js の RoomEnvironment を光と映り込み・背景に使う）。
+ * 部屋：箱庭が置いてある木の机と、部屋の光と映り込み・背景（本物の部屋の HDRI。届くまでは three.js の RoomEnvironment）。
  * 箱庭の中の時刻に合わせて、部屋の背景と光も夜は暗くなる
  */
 import * as THREE from 'three/webgpu';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { deskWoodMaterial } from './wood';
+import { loadRoomHdri } from './hdri';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { BOARD_THICK, type CaseBox } from './glassCase';
 import { deskRect } from '../clutter';
@@ -17,11 +18,17 @@ export class Room {
   private key = '';
 
   constructor(renderer: THREE.WebGPURenderer, private scene: THREE.Scene) {
+    // まず手作りの部屋の光で始め、本物の部屋の HDRI（約 134 KB）が届いたら差し替える
     const pmrem = new THREE.PMREMGenerator(renderer);
     const env = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
     scene.environment = env;
     scene.background = env;
-    scene.backgroundBlurriness = 0.35;
+    scene.backgroundBlurriness = 0.2;
+    void loadRoomHdri().then((hdri) => {
+      scene.environment = pmrem.fromEquirectangular(hdri).texture;
+      scene.background = hdri;
+      env.dispose();
+    }).catch(() => { /* 読めなければ手作りの部屋のまま */ });
     this.desk = new THREE.Mesh(new THREE.BoxGeometry(0.001, 0.001, 0.001), deskWoodMaterial());
     this.desk.receiveShadow = true;
     this.desk.name = 'desk';
