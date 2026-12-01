@@ -22,7 +22,8 @@ const garden = (): GardenState => ({
   shapes: [{ id: 's', kind: 'pond', x: 150, z: 151, size: 'l', rot: 1 }],
   plants: [{ id: 'p', kind: 'conifer', x: 140.5, z: 141.5, rot: 1, scale: 1.1 }],
   paths: [{ id: 'r', cols: [1, 2, 3] }],
-  buildings: [{ id: 'b', designId: 'd1', x: 160, z: 160, rot: 2, placedAt: 5 }],
+  buildings: [{ id: 'b', designId: 'd1', x: 160, z: 160, rot: 2, placedAt: 5, ground: 17 }, { id: 'b2', designId: 'd1', x: 170, z: 160, rot: 0, placedAt: 6 }],
+  levels: [{ id: 'l', cols: [4, 5], h: 18 }],
   time: { hour: 19.5, season: 2, running: false, real: false },
 });
 
@@ -89,5 +90,14 @@ describe('保存', () => {
     const shelf = loadShelf(st);
     expect(shelf[0].design.cubes.length).toBe(600);
     expect(shelf[0].name).toBe('大きな家');
+  });
+
+  it('整地のない前の保存も読める。高さや列のおかしい整地は捨てる', () => {
+    const store = memStore();
+    const { levels: _l, ...old } = garden();
+    store.setItem('kai:garden', JSON.stringify({ v: 1, garden: { ...old } }));
+    expect(loadGarden(store)?.levels).toEqual([]);
+    store.setItem('kai:garden', JSON.stringify({ v: 1, garden: { ...old, levels: [{ id: 'a', cols: [1], h: 'x' }, { id: 'b', cols: [-1], h: 3 }, { id: 'c', cols: [2], h: 12 }] } }));
+    expect(loadGarden(store)?.levels).toEqual([{ id: 'c', cols: [2], h: 12 }]);
   });
 });

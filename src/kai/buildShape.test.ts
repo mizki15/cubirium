@@ -3,7 +3,7 @@ import { FRAME } from '../world/plots';
 import { parseBuilding } from '../build/geoParse';
 import { LIMITS } from '../build/limits';
 import { KAI_LIMITS, groundCols, outlineCols } from './buildShape';
-import { canPlaceBuilding } from './buildings';
+import { planGround } from './buildings';
 import { kaiPrompt } from './ai/prompt';
 
 /** 4×4 マスの壁と、まわりへ 2 マス張り出した屋根の家 */
@@ -32,9 +32,9 @@ describe('建物の形（当たり判定）', () => {
     const w = { heights, waterLevel: 10 };
     const other = new Set(groundCols(EAVES, 150, 150, 0));
     // となりに 6 マス離して置く：屋根（8 マス）は重なるが、壁（4 マス）は重ならない
-    expect(canPlaceBuilding(w, groundCols(EAVES, 156, 150, 0), other)).toBe(true);
+    expect(planGround(w, groundCols(EAVES, 156, 150, 0), other).ok).toBe(true);
     // 3 マス離すと、壁の足元が重なる
-    expect(canPlaceBuilding(w, groundCols(EAVES, 153, 150, 0), other)).toBe(false);
+    expect(planGround(w, groundCols(EAVES, 153, 150, 0), other).ok).toBe(false);
   });
 
   it('改の上限は今の版の 2.5 倍で、今の版では大きすぎる建物も読める', () => {

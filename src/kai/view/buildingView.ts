@@ -6,7 +6,7 @@ import { buildBuildingMesh } from '../../build/geoMesh';
 import type { BuildingDesign } from '../../build/geoParse';
 import type { WorldData } from '../../world/terrain';
 import type { PlacedBuilding } from '../state';
-import { baseHeight, cubesShown, footprintOf, orderedCubes } from '../buildings';
+import { buildingBase, cubesShown, orderedCubes } from '../buildings';
 import { toGeometry } from './terrainView';
 
 interface Entry { key: string; mesh: THREE.Mesh; shown: number; total: number; design: BuildingDesign; placedAt: number }
@@ -37,7 +37,7 @@ export class BuildingView {
     for (const b of list) {
       const d = design(b.designId);
       if (!d) continue;
-      const y = baseHeight(w.heights, footprintOf(d, b.x, b.z, b.rot));
+      const y = buildingBase(b, d, w.heights);
       const key = `${b.designId}:${b.x}:${b.z}:${b.rot}:${y}`;
       keep.add(b.id);
       let e = this.entries.get(b.id);

@@ -9,6 +9,8 @@ import { WATER_LEVEL, type Placement, type World } from '../../world/terrain';
 export type ShapeKind = 'pond' | 'hill' | 'stream' | 'flowerField' | 'forest';
 export type ShapeSize = 's' | 'm' | 'l';
 export interface PlacedShape { id: string; kind: ShapeKind; x: number; z: number; size: ShapeSize; rot: number }
+/** ならす列：cols の高さを h にそろえる。landOnly なら水の列（水面より下）は変えない（建物の足元） */
+export interface Flat { cols: number[]; h: number; landOnly?: boolean }
 
 /** 形の半径（列） */
 export const SHAPE_RADIUS: Record<ShapeSize, number> = { s: 4, m: 7, l: 11 };
@@ -141,4 +143,21 @@ export function applyShapes(w: World, shapes: readonly PlacedShape[], rand: (key
     else applyPlants(w, s, rand(s.id), out, blocked);
   }
   return out;
+}
+
+/** ならす（整地・建物の足元）。形を当てた後に、並んだ順に当てる */
+export function applyFlats(w: World, flats: readonly Flat[]) {
+  const NN = w.size * w.size;
+  for (const f of flats) {
+    const h = Math.max(1, Math.min(w.height - 2, Math.round(f.h)));
+    for (const c of f.cols) {
+      const x = c % FRAME, z = Math.floor(c / FRAME);
+      const h0 = w.heights[c];
+      if (h0 === 0 || h0 === h || !isOpenCol(w.plots, x, z)) continue;
+      if (f.landOnly && h0 < WATER_LEVEL) continue;
+      const top0 = w.voxels[c + (h0 - 1) * NN];
+      const top = top0 === SAND && h >= WATER_LEVEL ? SAND : GRASS;
+      setColumn(w, c, h, h < WATER_LEVEL ? SAND : top);
+    }
+  }
 }

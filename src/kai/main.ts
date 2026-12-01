@@ -23,7 +23,9 @@ import { occupied, plantPlaceable, plantTool } from './brush';
 import { pathPlaceable, pathTool } from './paths';
 import { ShelfStore } from './shelfStore';
 import { BuildingView } from './view/buildingView';
-import { buildingColsOf, buildingPlaceable, buildingTool } from './placeBuildings';
+import { buildingColsOf, buildingFlats, buildingPlaceable, buildingTool } from './placeBuildings';
+import { levelTool } from './level';
+import type { Flat } from './terrain/shapes';
 import { AiPanel, thumbFor } from './ui/aiPanel';
 import { LifeManager } from './life/manager';
 import { Fireflies } from '../creatures/fireflies';
@@ -76,10 +78,12 @@ async function start() {
     // 森・花畑がある時だけ、建物の足元と道（木や花を生やさない列）も作り直しの材料になる
     const plantShapes = g.shapes.some((sh) => sh.kind === 'forest' || sh.kind === 'flowerField');
     const blocked = plantShapes ? [...new Set([...buildingColsOf(g, shelfStore), ...g.paths.flatMap((p) => p.cols)])].sort((a, b) => a - b) : [];
-    const key = JSON.stringify([g.seed, g.shapes, blocked]);
+    // ならす列：整地のなぞり → 建物の足元（建物が後なので、整地より建物の足元が勝つ）
+    const flats: Flat[] = [...g.levels.map((l) => ({ cols: l.cols, h: l.h })), ...buildingFlats(g, shelfStore)];
+    const key = JSON.stringify([g.seed, g.shapes, blocked, flats]);
     if (key === builtKey) return false;
     builtKey = key;
-    worker.postMessage({ type: 'build', gen: ++gen, seed: g.seed, shapes: g.shapes, blocked } satisfies BuildRequest);
+    worker.postMessage({ type: 'build', gen: ++gen, seed: g.seed, shapes: g.shapes, blocked, flats } satisfies BuildRequest);
     return true;
   };
   // 変更から 1 秒まとめて保存する
@@ -122,7 +126,7 @@ async function start() {
   const interact = new Interact({
     scene: s, history, world: () => world, ghost, shelf, uiRoot: ui, changed,
     placeables: [buildingPlaceable(shelfStore), shapePlaceable((id) => shelfStore.design(id)), plantPlaceable(buildingCols), pathPlaceable],
-    tools: { building: buildingTool(shelfStore), shape: shapeTool((id) => shelfStore.design(id)), plant: plantTool(buildingCols), path: pathTool((g) => occupied(g, buildingCols)) },
+    tools: { building: buildingTool(shelfStore), shape: shapeTool((id) => shelfStore.design(id)), plant: plantTool(buildingCols), path: pathTool((g) => occupied(g, buildingCols)), level: levelTool() },
   });
   // 建物のタブ：棚の建物を選んで置く。棚から消すと、置いた分も片付ける
   shelf.renderBuilding = (pane, current) => {
@@ -220,6 +224,40 @@ async function start() {
     menus.toggleEsc();
     e.stopImmediatePropagation();
   }, { capture: true });
+  // Tab：眺める ⇄ つくる。WASD：視点を前後左右へ動かす（文字を打っている時・メニューの間は効かない）
+  const typing = (e: Event) => !!(e.target as HTMLElement)?.closest?.('input, textarea, select');
+  const held = new Set<string>();
+  window.addEventListener('keydown', (e) => {
+    if (typing(e) || menus.open || !aiPanel.root.hidden) return;
+    if (e.key === 'Tab') { e.preventDefault(); modes.toggle(); return; }
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (['KeyW', 'KeyA', 'KeyS', 'KeyD'].includes(e.code)) held.add(e.code);
+  });
+  window.addEventListener('keyup', (e) => held.delete(e.code));
+  window.addEventListener('blur', () => held.clear());
+  const camFwd = new THREE.Vector3(), camRight = new THREE.Vector3(), camMove = new THREE.Vector3();
+  const gardenRect = plotRect(START_PLOT);
+  const walkCamera = (dt: number) => {
+    if (!held.size || menus.open) { if (menus.open) held.clear(); return; }
+    s.camera.getWorldDirection(camFwd);
+    camFwd.y = 0;
+    if (camFwd.lengthSq() < 1e-6) camFwd.set(0, 0, -1);
+    camFwd.normalize();
+    camRight.crossVectors(camFwd, s.camera.up).normalize();
+    const f = (held.has('KeyW') ? 1 : 0) - (held.has('KeyS') ? 1 : 0), r = (held.has('KeyD') ? 1 : 0) - (held.has('KeyA') ? 1 : 0);
+    if (!f && !r) return;
+    // 速さは注視点までの距離に比例（遠くから見ている時は速く）
+    const speed = s.camera.position.distanceTo(s.controls.target) * 0.8;
+    camMove.copy(camFwd).multiplyScalar(f).addScaledVector(camRight, r).normalize().multiplyScalar(speed * dt);
+    // 注視点は箱庭の区画（と少しの外）から出さない
+    const t = s.controls.target, m = 16;
+    const nx = THREE.MathUtils.clamp(t.x + camMove.x, gardenRect.x0 - FRAME / 2 - m, gardenRect.x1 - FRAME / 2 + m);
+    const nz = THREE.MathUtils.clamp(t.z + camMove.z, gardenRect.z0 - FRAME / 2 - m, gardenRect.z1 - FRAME / 2 + m);
+    camMove.set(nx - t.x, 0, nz - t.z);
+    t.add(camMove);
+    s.camera.position.add(camMove);
+  };
+
   if (sessionStorage.getItem('kai:skipTitle')) sessionStorage.removeItem('kai:skipTitle');
   else menus.showTitle();
 
@@ -242,6 +280,7 @@ async function start() {
     if (dialT > 0.5) { dialT = 0; dial.refresh(); }
     applyLook(history.current.time, s);
     view.showFlowers(history.current.time.season !== 3);
+    walkCamera(dt);
     interact.placeBar();
     buildingView.update(Date.now());
     const t = history.current.time;

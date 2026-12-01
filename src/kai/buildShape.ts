@@ -22,7 +22,7 @@ const GROUND_EPS = 0.25;
 const EPS = 1e-6;
 
 /** 建物の原点から見た箱（x・z）を、向き rot（90° 刻み）に回す */
-function rotateBox(min: number[], max: number[], rot: number) {
+export function rotateBox(min: number[], max: number[], rot: number) {
   const xs: number[] = [], zs: number[] = [];
   for (const x of [min[0], max[0]]) for (const z of [min[2], max[2]]) {
     let px = x, pz = z;
@@ -33,7 +33,7 @@ function rotateBox(min: number[], max: number[], rot: number) {
 }
 
 /** 箱がかかる列（原点の列 (x, z) の中心から。枠の外は捨てる） */
-function boxCols(out: Set<number>, b: { x0: number; x1: number; z0: number; z1: number }, x: number, z: number) {
+export function boxCols(out: Set<number>, b: { x0: number; x1: number; z0: number; z1: number }, x: number, z: number) {
   const cx0 = Math.floor(x + 0.5 + b.x0 + EPS), cx1 = Math.ceil(x + 0.5 + b.x1 - EPS) - 1;
   const cz0 = Math.floor(z + 0.5 + b.z0 + EPS), cz1 = Math.ceil(z + 0.5 + b.z1 - EPS) - 1;
   for (let cz = cz0; cz <= Math.max(cz0, cz1); cz++) for (let cx = cx0; cx <= Math.max(cx0, cx1); cx++) {

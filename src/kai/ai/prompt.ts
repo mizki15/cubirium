@@ -83,7 +83,8 @@ ${block
 * It does NOT have to fill the block. Model the real shape of the thing (a table has legs with empty space between them, a pot is round-ish and smaller than the block, a lantern is small). Do not just make a full cube unless the thing really is a cube (like a crate or a hay bale)
 * Use proportions that look right at this small size; tiny details thinner than 1 unit will not be visible`
     : `* Size: including any rotation, width and depth within ${L.widthUnits} units (${L.widthUnits / U} blocks), height within ${L.heightUnits} units (${L.heightUnits / U} blocks)
-* Scale: make it generous, about 2-3 times the size of the small hut in the example. A house is usually 6-12 blocks wide and deep and 5-10 blocks tall; a tower or a large hall can be bigger. Put enough detail (windows, doors, beams, steps, chimneys) so it does not look empty at this size`}
+* Scale: make it generous, about 2-3 times the size of the small hut in the example. A house is usually 6-12 blocks wide and deep and 5-10 blocks tall; a tower or a large hall can be bigger. Put enough detail (windows, doors, beams, steps, chimneys) so it does not look empty at this size
+* Bridges and decks: animals can walk on low flat parts whose top is at most ${2.5 * U} units (2.5 blocks) above the bottom, so keep a bridge's walking floor that low (a gentle arch is fine) and put railings along the sides. It can span water as long as both ends rest on land`}
 * Counts: at most ${L.cubes} cubes, ${L.bones} groups, and ${L.depth} levels of nesting. The whole JSON must be within ${L.fileBytes / 1024} KB
 * Materials and colors: decided by the group name, "<material>_<rrggbb>" or "<material>_<rrggbb>_<anything>" (e.g. wood_8a5a3c_door, stone_6f7780_base). <rrggbb> is any color as 6 lowercase hex digits. A group without a material name uses its parent group's material and color
 * Materials (choose the one the part is made of; the color can be anything):

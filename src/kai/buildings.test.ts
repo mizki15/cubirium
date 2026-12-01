@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { FRAME } from '../world/plots';
-import { buildAnimMs, canPlaceBuilding, cubesShown, footprintOf } from './buildings';
+import { buildAnimMs, cubesShown, footprintOf, planGround } from './buildings';
 import { SAMPLE_HUT } from './sampleHut';
 import { parseBuilding } from '../build/geoParse';
 
@@ -30,17 +30,28 @@ describe('建物', () => {
     expect(cubesShown(SAMPLE_HUT, ms * 10)).toBe(n);
   });
 
-  it('水の上・段差 3 以上の上には置けない', () => {
-    const w = ground();
+  it('多少の段差は、足元をならして置ける（ならす高さは足元の真ん中くらい）', () => {
     const cols = footprintOf(SAMPLE_HUT, 150, 150, 0);
-    expect(canPlaceBuilding(w, cols, new Set())).toBe(true);
-    const wet = ground(); wet.heights[cols[0]] = 9; // 水面より下
-    expect(canPlaceBuilding(wet, cols, new Set())).toBe(false);
-    const step = ground(); step.heights[cols[1]] = 19; // 段差 3
-    expect(canPlaceBuilding(step, cols, new Set())).toBe(false);
-    const ok2 = ground(); ok2.heights[cols[1]] = 18; // 段差 2 までは置ける
-    expect(canPlaceBuilding(ok2, cols, new Set())).toBe(true);
-    expect(canPlaceBuilding(w, cols, new Set([cols[2]]))).toBe(false); // ほかの物と重なる
+    expect(planGround(ground(), cols, new Set())).toMatchObject({ ok: true, ground: 16 });
+    const step = ground(); step.heights[cols[1]] = 20; // 段差 4 まではならす
+    expect(planGround(step, cols, new Set())).toMatchObject({ ok: true, ground: 16 });
+    const high = ground(); high.heights[cols[1]] = 21; // 段差 5 は置けない
+    expect(planGround(high, cols, new Set()).ok).toBe(false);
+    const hill = ground(); for (const c of cols.slice(0, Math.ceil(cols.length * 0.6))) hill.heights[c] = 18;
+    expect(planGround(hill, cols, new Set()).ground).toBe(18);
+    expect(planGround(ground(), cols, new Set([cols[2]])).ok).toBe(false); // ほかの物と重なる
+  });
+
+  it('陸に足が着いていれば、水の上に架けられる。全部が水の上には置けない', () => {
+    const cols = footprintOf(ASYM, 150, 150, 0);
+    const xs = cols.map((c) => c % FRAME), mid = (Math.min(...xs) + Math.max(...xs)) / 2;
+    const river = ground(); for (const c of cols) if (Math.abs((c % FRAME) - mid) < 1) river.heights[c] = 8;
+    const p = planGround(river, cols, new Set());
+    expect(p).toMatchObject({ ok: true, ground: 16 });
+    expect(p.water.length).toBeGreaterThan(0);
+    expect(p.land.length + p.water.length).toBe(cols.length);
+    const sea = ground(9);
+    expect(planGround(sea, cols, new Set()).ok).toBe(false);
   });
 
   it('回すと足元の列も回る', () => {

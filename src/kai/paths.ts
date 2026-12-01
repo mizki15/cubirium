@@ -6,6 +6,7 @@ import type { WorldData } from '../world/terrain';
 import type { GardenState } from './state';
 import type { Placeable, ToolHandler } from './ui/interact';
 import { newId } from './placeShapes';
+import type { Tool } from './ui/shelf';
 
 /** 2 点の間の列（斜めは階段状につなぐ。となりどうしは辺で接する） */
 export function lineCols(a: { x: number; z: number }, b: { x: number; z: number }): number[] {
@@ -22,19 +23,35 @@ export function lineCols(a: { x: number; z: number }, b: { x: number; z: number 
   return out;
 }
 
+/** 道の太さ */
+export type PathWidth = 1 | 2 | 3;
+
+/** 線を横（線の主な向きと直角）に広げる。太さ 2 は片側へ、3 は両側へ 1 列ずつ */
+export function widen(cols: readonly number[], width: PathWidth): number[] {
+  if (width === 1 || !cols.length) return [...cols];
+  const a = cols[0], b = cols[cols.length - 1];
+  const dx = Math.abs((b % FRAME) - (a % FRAME)), dz = Math.abs(Math.floor(b / FRAME) - Math.floor(a / FRAME));
+  const step = dx >= dz ? FRAME : 1; // 横向きの道は z へ、縦向きは x へ広げる
+  const offs = width === 2 ? [0, 1] : [-1, 0, 1];
+  const out = new Set<number>();
+  for (const c of cols) for (const o of offs) out.add(c + o * step);
+  return [...out];
+}
+
 const onLand = (w: WorldData, c: number) => w.heights[c] >= w.waterLevel && w.heights[c] > 0;
 
 export function pathTool(taken: (g: GardenState) => Set<number>): ToolHandler {
-  const cols = (x: number, z: number, start: { x: number; z: number } | null) => (start ? lineCols(start, { x, z }) : [x + z * FRAME]);
+  const cols = (tool: Tool, x: number, z: number, start: { x: number; z: number } | null) =>
+    widen(start ? lineCols(start, { x, z }) : [x + z * FRAME], tool.kind === 'path' ? tool.width : 1);
   return {
     twoPoint: true,
-    preview(_t, x, z, _r, g, w, start) {
-      const cs = cols(x, z, start), t = taken(g);
+    preview(tool, x, z, _r, g, w, start) {
+      const cs = cols(tool, x, z, start), t = taken(g);
       return { cols: cs, ok: cs.every((c) => onLand(w, c) && !t.has(c)) };
     },
     place(tool, x, z, _r, g, w, start) {
       if (tool.kind !== 'path') return null;
-      const cs = cols(x, z, start), t = taken(g);
+      const cs = cols(tool, x, z, start), t = taken(g);
       if (!cs.every((c) => onLand(w, c) && !t.has(c))) return null;
       return { ...g, paths: [...g.paths, { id: newId('path'), cols: cs }] };
     },

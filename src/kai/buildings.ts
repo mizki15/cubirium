@@ -25,21 +25,35 @@ export function footprintOf(d: BuildingDesign, x: number, z: number, rot: number
   return groundCols(d, x, z, rot);
 }
 
-/** 足元の高さの差の上限 */
-export const MAX_STEP = 2;
+/** 足元の高さの差の上限（これまでは足元をならして置く） */
+export const MAX_STEP = 4;
+
+/** 置く時の足元の計画：陸の列は ground の高さにならし、水の列（橋の下）はそのまま */
+export interface GroundPlan { ok: boolean; ground: number; land: number[]; water: number[] }
 
 /**
- * 置けるか：足元に水（水面より下）・空が無く、高さの差が MAX_STEP 以下で、ほかの物と重ならない
+ * 置けるか、置くならどの高さにならすか。
+ * 足元に空・ほかの物が無く、陸の列が足元の 1/4 以上（水の上に架けるのは一部だけ）で、陸の高さの差が MAX_STEP 以下。
+ * ならす高さは陸の列の高さの真ん中（半分より上をけずり、下を盛る）
  */
-export function canPlaceBuilding(w: { heights: Int16Array; waterLevel: number }, cols: readonly number[], taken: ReadonlySet<number>): boolean {
-  if (!cols.length) return false;
-  let lo = Infinity, hi = -Infinity;
+export function planGround(w: { heights: Int16Array; waterLevel: number }, cols: readonly number[], taken: ReadonlySet<number>): GroundPlan {
+  const land: number[] = [], water: number[] = [];
+  const no = { ok: false, ground: 0, land, water };
+  if (!cols.length) return no;
   for (const c of cols) {
     const h = w.heights[c];
-    if (h <= 0 || h < w.waterLevel || taken.has(c)) return false;
-    lo = Math.min(lo, h); hi = Math.max(hi, h);
+    if (h <= 0 || taken.has(c)) return no;
+    (h < w.waterLevel ? water : land).push(c);
   }
-  return hi - lo <= MAX_STEP;
+  if (land.length * 4 < cols.length) return no;
+  const hs = land.map((c) => w.heights[c]).sort((a, b) => a - b);
+  if (hs[hs.length - 1] - hs[0] > MAX_STEP) return no;
+  return { ok: true, ground: hs[Math.floor(hs.length / 2)], land, water };
+}
+
+/** 置いた建物の底の高さ：ならした高さ（前の保存で無ければ、足元でいちばん高い地面） */
+export function buildingBase(b: { ground?: number; x: number; z: number; rot: number }, d: BuildingDesign, heights: Int16Array): number {
+  return b.ground ?? baseHeight(heights, footprintOf(d, b.x, b.z, b.rot));
 }
 
 /** 建物の底の高さ：足元でいちばん高い地面（めり込まないように） */

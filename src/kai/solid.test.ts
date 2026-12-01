@@ -1,0 +1,66 @@
+import { describe, expect, it } from 'vitest';
+import { FRAME } from '../world/plots';
+import { parseBuilding } from '../build/geoParse';
+import { KAI_LIMITS } from './buildShape';
+import { deckTops, overlayBuildings, solidOf, solidsCollide } from './solid';
+import { groundCols } from './buildShape';
+
+const design = (bones: unknown[]) => {
+  const geo = { format_version: '1.12.0', 'minecraft:geometry': [{ description: { identifier: 'geometry.t' }, bones }] };
+  const r = parseBuilding(JSON.stringify(geo), KAI_LIMITS);
+  if (!r.ok) throw new Error(JSON.stringify(r.issues));
+  return r.design;
+};
+/** 4×4 マス・高さ 3 の壁と、高さ 3〜3.5 にまわりへ 2 マス張り出した屋根 */
+const EAVES = design([
+  { name: 'wood', pivot: [0, 0, 0], cubes: [{ origin: [-32, 0, -32], size: [64, 48, 64] }] },
+  { name: 'soil_c8403c_roof', pivot: [0, 0, 0], cubes: [{ origin: [-64, 48, -64], size: [128, 8, 128] }] },
+]);
+/** 長さ 9・幅 3 の床（高さ 0〜1）と、両脇の手すり（高さ 1〜2） */
+const BRIDGE = design([
+  { name: 'wood', pivot: [0, 0, 0], cubes: [{ origin: [-72, 0, -24], size: [144, 16, 48] }] },
+  { name: 'wood_rail', pivot: [0, 0, 0], cubes: [{ origin: [-72, 16, -24], size: [144, 16, 8] }, { origin: [-72, 16, 16], size: [144, 16, 8] }] },
+]);
+const col = (x: number, z: number) => x + z * FRAME;
+
+describe('建物の立体の形', () => {
+  it('列ごとに、部品がある高さの範囲を持つ', () => {
+    const s = solidOf(EAVES, 150, 150, 0);
+    expect(s.get(col(150, 150))).toEqual([[0, 3.5]]); // 壁と屋根はつながる
+    expect(s.get(col(153, 150))).toEqual([[3, 3.5]]); // 張り出しだけの列
+  });
+
+  it('屋根の張り出しどうしは、同じ高さならぶつかり、高さが違えば重なってよい', () => {
+    const a = solidOf(EAVES, 150, 150, 0), b = solidOf(EAVES, 157, 150, 0);
+    expect(solidsCollide(a, 20, b, 20)).toBe(true);
+    expect(solidsCollide(a, 20, b, 21)).toBe(false);
+    expect(solidsCollide(a, 20, solidOf(EAVES, 160, 150, 0), 20)).toBe(false);
+  });
+
+  it('橋の床は歩ける高さになり、両脇の手すりは歩けない', () => {
+    const tops = deckTops(solidOf(BRIDGE, 150, 150, 0));
+    expect(tops.get(col(150, 150))).toBe(1);
+    expect(tops.get(col(146, 150))).toBe(1);
+    expect(tops.has(col(150, 149))).toBe(false); // 手すり
+    expect(tops.has(col(150, 151))).toBe(false);
+  });
+
+  it('背の高い家の列は歩けない', () => {
+    expect(deckTops(solidOf(EAVES, 150, 150, 0)).size).toBe(0);
+  });
+
+  it('生き物の世界に重ねると、橋の床は水の上でも歩け、家の足元は歩けない', () => {
+    const heights = new Int16Array(FRAME * FRAME).fill(16), walkable = new Uint8Array(FRAME * FRAME).fill(1);
+    heights[col(150, 150)] = 8; walkable[col(150, 150)] = 0; // 川
+    const blocked = overlayBuildings(heights, walkable, [
+      { solid: solidOf(BRIDGE, 150, 150, 0), base: 16, ground: groundCols(BRIDGE, 150, 150, 0) },
+      { solid: solidOf(EAVES, 170, 150, 0), base: 16, ground: groundCols(EAVES, 170, 150, 0) },
+    ]);
+    expect(heights[col(150, 150)]).toBe(17);
+    expect(walkable[col(150, 150)]).toBe(1);
+    expect(walkable[col(150, 149)]).toBe(0); // 手すり
+    expect(walkable[col(170, 150)]).toBe(0);
+    expect(blocked.has(col(170, 150))).toBe(true);
+    expect(blocked.has(col(150, 150))).toBe(false);
+  });
+});

@@ -3,11 +3,13 @@
  */
 import { SHAPE_NAMES, type ShapeKind, type ShapeSize } from '../terrain/shapes';
 import type { PlantKind } from '../state';
+import type { PathWidth } from '../paths';
 
 export type Tool =
   | { kind: 'shape'; shape: ShapeKind; size: ShapeSize }
   | { kind: 'plant'; plant: PlantKind }
-  | { kind: 'path' }
+  | { kind: 'path'; width: PathWidth }
+  | { kind: 'level' }
   | { kind: 'building'; designId: string };
 
 export type ShelfTab = 'building' | 'shape' | 'plant' | 'path';
@@ -20,6 +22,7 @@ export class Shelf {
   readonly el = document.createElement('div');
   private tab: ShelfTab = 'shape';
   private size: ShapeSize = 'm';
+  private pathWidth: PathWidth = 1;
   private tool: Tool | null = null;
   /** 建物のタブの中身（建物の棚が描く） */
   buildingPane: HTMLElement = document.createElement('div');
@@ -73,12 +76,22 @@ export class Shelf {
         }));
       }
       body.append(sizes);
+      body.append(this.btn('🟫 整地', tool?.kind === 'level', () => this.setTool({ kind: 'level' }), '押し始めた所の高さに、なぞった地面をそろえます'));
+      body.append(hint(tool?.kind === 'level' ? '右ドラッグでならします' : '右クリックで置きます'));
     } else if (this.tab === 'plant') {
       for (const k of Object.keys(PLANT_NAMES) as PlantKind[]) body.append(this.btn(PLANT_NAMES[k], tool?.kind === 'plant' && tool.plant === k, () => this.setTool({ kind: 'plant', plant: k })));
-      body.append(hint('ドラッグでまとめて植えます'));
+      body.append(hint('右ドラッグでまとめて植えます'));
     } else if (this.tab === 'path') {
-      body.append(this.btn('🛤 土の道', tool?.kind === 'path', () => this.setTool({ kind: 'path' })));
-      body.append(hint('始まりと終わりをクリックすると道になります'));
+      body.append(this.btn('🛤 土の道', tool?.kind === 'path', () => this.setTool({ kind: 'path', width: this.pathWidth })));
+      const widths = document.createElement('span');
+      widths.className = 'sizes';
+      for (const [wd, name] of [[1, '細'], [2, '中'], [3, '太']] as [PathWidth, string][]) {
+        widths.append(this.btn(name, wd === this.pathWidth, () => {
+          this.pathWidth = wd;
+          if (tool?.kind === 'path') this.setTool({ kind: 'path', width: wd }); else this.render();
+        }, `太さ ${wd} マス`));
+      }
+      body.append(widths, hint('右ボタンを押したまま、始まりから終わりへなぞります'));
     } else {
       this.renderBuilding(this.buildingPane, tool);
       body.append(this.buildingPane);

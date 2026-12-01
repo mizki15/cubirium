@@ -10,7 +10,10 @@ import { footprint, type PlacedShape } from './terrain/shapes';
 export type PlantKind = 'broadleaf' | 'conifer' | 'flower';
 export interface PlacedPlant { id: string; kind: PlantKind; x: number; z: number; rot: number; scale: number }
 export interface PlacedPath { id: string; cols: number[] }
-export interface PlacedBuilding { id: string; designId: string; x: number; z: number; rot: number; placedAt: number }
+/** ground：置いた時にならした足元の高さ（前の保存には無い。その時は足元のいちばん高い地面に置く） */
+export interface PlacedBuilding { id: string; designId: string; x: number; z: number; rot: number; placedAt: number; ground?: number }
+/** 整地：cols を高さ h にそろえる（なぞり 1 回ぶん） */
+export interface PlacedLevel { id: string; cols: number[]; h: number }
 export interface TimeSetting { hour: number; season: 0 | 1 | 2 | 3; running: boolean; real: boolean }
 /** x・z が -1 の住人は、まだ箱庭に置いていない（生き物の管理役が置き場所を選ぶ） */
 export interface ResidentState { id: number; species: Species; name: string; x: number; z: number; homeId: string | null }
@@ -21,6 +24,7 @@ export interface GardenState {
   plants: PlacedPlant[];
   paths: PlacedPath[];
   buildings: PlacedBuilding[];
+  levels: PlacedLevel[];
   time: TimeSetting;
   residents: ResidentState[];
 }
@@ -34,7 +38,7 @@ export function newGarden(seed: number, rand: () => number = Math.random): Garde
     used.add(name);
     residents.push({ id: i + 1, species: 'rabbit', name, x: -1, z: -1, homeId: null });
   }
-  return { seed, shapes: [], plants: [], paths: [], buildings: [], time: { hour: 8, season: 0, running: true, real: false }, residents };
+  return { seed, shapes: [], plants: [], paths: [], buildings: [], levels: [], time: { hour: 8, season: 0, running: true, real: false }, residents };
 }
 
 const colOf = (x: number, z: number) => Math.floor(x) + Math.floor(z) * FRAME;

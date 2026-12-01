@@ -14,7 +14,9 @@ import type { BuildingDesign } from '../../build/geoParse';
 import { FRAME } from '../../world/plots';
 import type { Placement, World, WorldData } from '../../world/terrain';
 import type { GardenState, History, ResidentState } from '../state';
-import { characterOf, footprintOf } from '../buildings';
+import { buildingBase, characterOf, footprintOf } from '../buildings';
+import { overlayBuildings } from '../solid';
+import { solidCached } from '../placeBuildings';
 import { visitorWeight } from './weights';
 import { housesToMoveInto, onHouseRemoved, pickMoveIn } from './residents';
 
@@ -56,23 +58,26 @@ export class LifeManager {
 
   /** 地形・置いた物が変わった時に、生き物の世界を合わせる */
   sync(g: GardenState, w: WorldData, gen: { trees: Placement[]; flowers: Placement[] }) {
-    // 生き物が歩く世界：建物の足元と、植えた木の列は歩けない（地形のワーカーは知らないので、ここで消す）
-    const walkable = w.walkable.slice();
-    if (!this.world) this.world = { ...w, walkable, trees: [], flowers: [] };
-    else Object.assign(this.world, { ...w, walkable });
+    // 生き物が歩く世界：建物の足元と、植えた木の列は歩けない（地形のワーカーは知らないので、ここで消す）。
+    // 橋や縁台の低い床は、床の高さで歩ける（地形の配列は描画と共有なので写しを書き換える）
+    const walkable = w.walkable.slice(), heights = w.heights.slice();
+    if (!this.world) this.world = { ...w, walkable, heights, trees: [], flowers: [] };
+    else Object.assign(this.world, { ...w, walkable, heights });
     const lw = this.world;
     this.houses = g.buildings.flatMap((b) => {
       const d = this.d.design(b.designId);
       return d ? [{ id: b.id, cols: footprintOf(d, b.x, b.z, b.rot), character: characterOf(d), x: b.x, z: b.z }] : [];
     });
-    const buildingCols = new Set(this.houses.flatMap((h) => h.cols));
+    const buildingCols = overlayBuildings(heights, walkable, g.buildings.flatMap((b) => {
+      const d = this.d.design(b.designId);
+      return d ? [{ solid: solidCached(d, b.x, b.z, b.rot), base: buildingBase(b, d, w.heights), ground: footprintOf(d, b.x, b.z, b.rot) }] : [];
+    }));
     const userTrees: Placement[] = [], userFlowers: number[] = [];
     for (const p of g.plants) {
       if (p.kind === 'flower') userFlowers.push(colOf(p.x, p.z));
       else userTrees.push({ variant: p.kind === 'conifer' ? 4 : 0, x: p.x, y: lw.heights[colOf(p.x, p.z)], z: p.z, rot: p.rot, scale: p.scale });
     }
     this.trees = new Map([...gen.trees, ...userTrees].map((t) => [colOf(t.x, t.z), t]));
-    for (const c of buildingCols) walkable[c] = 0;
     for (const c of this.trees.keys()) walkable[c] = 0;
     const lights: Light[] = this.houses.filter((h) => h.character.light > 0).map((h) => ({ x: h.x, z: h.z, r: lightReach(h.character.light) }));
     this.input = {

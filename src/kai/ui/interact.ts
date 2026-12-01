@@ -1,5 +1,7 @@
 /**
  * つくるモードの操作：道具で置く、置いた物を選んで動かす・回す・片付ける、取り消し。
+ * 左ドラッグは視点（Shift で平行移動）、右ボタンで置く（押したままなぞると、ブラシ・整地・道）。
+ * クリック（動かさずに離す）は、道具を持っていなければ物を選ぶ
  * 物の種類ごとの決まりは Placeable（選ぶ・動かす）と ToolHandler（置く）に分け、ここは手順だけを持つ
  */
 import * as THREE from 'three/webgpu';
@@ -30,9 +32,9 @@ export interface Placeable {
 export interface ToolHandler {
   preview(tool: Tool, x: number, z: number, rot: number, g: GardenState, w: WorldData, start: { x: number; z: number } | null): { cols: number[]; ok: boolean };
   place(tool: Tool, x: number, z: number, rot: number, g: GardenState, w: WorldData, start: { x: number; z: number } | null): GardenState | null;
-  /** ドラッグで続けて置く（木と花のブラシ） */
+  /** 右ドラッグで続けて置く（木と花のブラシ・整地）。start はなぞり始めの列 */
   drag?: boolean;
-  /** 2 回のクリックで置く（道） */
+  /** 右ボタンを押した所から離した所まで（道） */
   twoPoint?: boolean;
 }
 
@@ -55,7 +57,8 @@ export class Interact {
   private moving = false;
   private start: { x: number; z: number } | null = null; // 道の始まり
   private stroke: GardenState | null = null; // ブラシのなぞりを始める前の状態
-  private down: { x: number; y: number } | null = null;
+  private strokeStart: { x: number; z: number } | null = null;
+  private down: { x: number; y: number; button: number } | null = null;
   private hoverCol: { x: number; z: number } | null = null;
   private bar = document.createElement('div');
 
@@ -63,6 +66,7 @@ export class Interact {
     const el = d.scene.renderer.domElement;
     el.addEventListener('pointermove', (e) => this.onMove(e));
     el.addEventListener('pointerdown', (e) => this.onDown(e));
+    el.addEventListener('contextmenu', (e) => e.preventDefault());
     // 画面の外や棚の上で指を離しても、なぞりを終える
     window.addEventListener('pointerup', (e) => this.onUp(e));
     window.addEventListener('keydown', (e) => this.onKey(e));
@@ -71,7 +75,7 @@ export class Interact {
     const b = (label: string, f: () => void) => { const x = document.createElement('button'); x.textContent = label; x.onclick = f; return x; };
     this.bar.append(b('✋ 動かす', () => { this.moving = true; this.bar.hidden = true; }), b('↻ 回す', () => this.rotateSelected()), b('🗑 片付ける', () => this.removeSelected()));
     d.uiRoot.append(this.bar);
-    d.shelf.onTool = () => { this.select(null); this.start = null; this.refreshGhost(); this.syncControls(); };
+    d.shelf.onTool = () => { this.select(null); this.start = null; this.refreshGhost(); };
   }
 
   /** Esc で手放すもの（道具・選択・動かす途中・道の始まり）を持っているか */
@@ -80,13 +84,12 @@ export class Interact {
   setMode(m: 'view' | 'build') {
     this.mode = m;
     if (m === 'view') { this.d.shelf.setTool(null); this.select(null); }
+    // 眺める時は右ドラッグで平行移動、つくる時は右ボタンで置く（平行移動は Shift ＋左）
+    this.d.scene.controls.mouseButtons.RIGHT = m === 'build' ? null : THREE.MOUSE.PAN;
     this.refreshGhost();
   }
 
   private get handler() { const t = this.d.shelf.current; return t ? this.d.tools[t.kind] ?? null : null; }
-
-  /** ブラシの間は、左ドラッグでカメラを回さない */
-  private syncControls() { this.d.scene.controls.enabled = !(this.mode === 'build' && this.handler?.drag); }
 
   private colAt(e: PointerEvent) {
     const w = this.d.world();
@@ -96,32 +99,49 @@ export class Interact {
   private onMove(e: PointerEvent) {
     if (this.mode !== 'build') return;
     this.hoverCol = this.colAt(e);
-    if (this.stroke && e.buttons === 0) this.endStroke();
+    if (this.stroke && (e.buttons & 2) === 0) this.endStroke();
     if (this.stroke && this.hoverCol) this.brush(this.hoverCol);
     this.refreshGhost();
   }
 
   private onDown(e: PointerEvent) {
-    if (e.button !== 0) return;
-    this.down = { x: e.clientX, y: e.clientY };
-    if (this.mode === 'build' && this.handler?.drag) {
-      const c = this.colAt(e);
+    if (e.button !== 0 && e.button !== 2) return;
+    this.down = { x: e.clientX, y: e.clientY, button: e.button };
+    if (this.mode !== 'build' || e.button !== 2 || this.moving) return;
+    const tool = this.d.shelf.current, h = this.handler, c = this.colAt(e);
+    if (!tool || !h || !c) return;
+    if (h.drag) {
       this.stroke = this.d.history.current;
+      this.strokeStart = c;
       this.d.scene.renderer.domElement.setPointerCapture?.(e.pointerId);
-      if (c) this.brush(c);
+      this.brush(c);
+    } else if (h.twoPoint) {
+      this.start = c;
+      this.d.scene.renderer.domElement.setPointerCapture?.(e.pointerId);
+      this.refreshGhost();
     }
   }
 
   private onUp(e: PointerEvent) {
-    if (e.button !== 0 || !this.down) return;
+    if (!this.down || e.button !== this.down.button) return;
     const click = Math.hypot(e.clientX - this.down.x, e.clientY - this.down.y) < 6;
+    const button = this.down.button;
     this.down = null;
     if (this.stroke) { this.endStroke(); return; }
-    if (!click || this.mode !== 'build') return;
-    const c = this.colAt(e);
+    if (this.mode !== 'build') return;
+    const c = this.colAt(e) ?? this.hoverCol;
     const w = this.d.world();
-    if (!c || !w) return;
     const g = this.d.history.current;
+    const tool = this.d.shelf.current, h = this.handler;
+    // 道：押した所から離した所まで
+    if (this.start && h?.twoPoint && tool) {
+      const next = c && w ? h.place(tool, c.x, c.z, this.rot, g, w, this.start) : null;
+      this.start = null;
+      if (next) this.commit(next);
+      this.refreshGhost();
+      return;
+    }
+    if (!click || !c || !w) return;
     if (this.moving && this.selected) {
       const p = this.placeable(this.selected.kind);
       const next = p?.move(g, this.selected.id, c.x, c.z, w);
@@ -131,11 +151,9 @@ export class Interact {
       this.refreshGhost();
       return;
     }
-    const tool = this.d.shelf.current, h = this.handler;
     if (tool && h) {
-      if (h.twoPoint && !this.start) { this.start = c; this.refreshGhost(); return; }
-      const next = h.place(tool, c.x, c.z, this.rot, g, w, this.start);
-      this.start = null;
+      if (button !== 2) return; // 道具を持っている時の左クリックは視点だけ
+      const next = h.place(tool, c.x, c.z, this.rot, g, w, null);
       if (next) this.commit(next);
       this.refreshGhost();
       return;
@@ -148,7 +166,7 @@ export class Interact {
   private brush(c: { x: number; z: number }) {
     const tool = this.d.shelf.current, h = this.handler, w = this.d.world();
     if (!tool || !h || !w || !this.stroke) return;
-    const next = h.place(tool, c.x, c.z, this.rot, this.d.history.current, w, null);
+    const next = h.place(tool, c.x, c.z, this.rot, this.d.history.current, w, this.strokeStart);
     if (next) {
       this.d.history.replace(next);
       this.d.changed();
@@ -156,9 +174,10 @@ export class Interact {
   }
 
   private endStroke() {
-    const base = this.stroke;
+    const base = this.stroke, cur = this.d.history.current;
     this.stroke = null;
-    if (base && base.plants !== this.d.history.current.plants) this.d.history.pushFrom(base, this.d.history.current);
+    this.strokeStart = null;
+    if (base && (base.plants !== cur.plants || base.levels !== cur.levels)) this.d.history.pushFrom(base, cur);
   }
 
   private onKey(e: KeyboardEvent) {

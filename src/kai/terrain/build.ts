@@ -7,7 +7,7 @@ import { buildTreeModel } from '../../world/details';
 import { FRAME, START_PLOT, chunksOfPlot } from '../../world/plots';
 import { DEFAULT_PARAMS, TREE_VARIANTS, createWorld, generatePlot, type Placement, type World, type WorldData } from '../../world/terrain';
 import type { ChunkMesh, DetailModel } from '../../world/plotBuild';
-import { applyShapes, footprint, seededRand, type PlacedShape } from './shapes';
+import { applyFlats, applyShapes, footprint, seededRand, type Flat, type PlacedShape } from './shapes';
 
 export const GARDEN_HEIGHT = 64;
 export const DETAIL = 4;
@@ -29,8 +29,11 @@ function baseWorld(seed: number): World {
 
 const colOf = (p: Placement) => Math.floor(p.x) + Math.floor(p.z) * FRAME;
 
-/** blocked：物のある列（建物の足元・道）。森・花畑はそこに木や花を生やさない */
-export function buildGarden(req: { seed: number; shapes: PlacedShape[]; blocked?: number[] }): GardenBuild {
+/**
+ * blocked：物のある列（建物の足元・道）。森・花畑はそこに木や花を生やさない。
+ * flats：ならす列（整地と建物の足元）。形の後に当てる
+ */
+export function buildGarden(req: { seed: number; shapes: PlacedShape[]; blocked?: number[]; flats?: Flat[] }): GardenBuild {
   const w = baseWorld(req.seed);
   // 形の範囲にあった生成の木と花は消す（消した列は、歩けるかを地面から決め直す）
   const covered = new Set<number>();
@@ -43,6 +46,7 @@ export function buildGarden(req: { seed: number; shapes: PlacedShape[]; blocked?
   }
   const trees = w.trees.filter(keep), flowers = w.flowers.filter(keep);
   const added = applyShapes(w, req.shapes, seededRand, new Set(req.blocked ?? []));
+  applyFlats(w, req.flats ?? []);
   trees.push(...added.trees);
   flowers.push(...added.flowers);
   // 後から地形が変わった列（池の上に残った花など）は、地面の上に置き直すか捨てる

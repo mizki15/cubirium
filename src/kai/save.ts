@@ -6,7 +6,7 @@ import { SPECIES, type Species } from '../creatures/animals';
 import { parseBuilding, sanitizeDesign, type BuildingDesign } from '../build/geoParse';
 import { KAI_LIMITS } from './buildShape';
 import type { PlacedShape, ShapeKind, ShapeSize } from './terrain/shapes';
-import type { GardenState, PlacedBuilding, PlacedPath, PlacedPlant, PlantKind, ResidentState, TimeSetting } from './state';
+import type { GardenState, PlacedBuilding, PlacedLevel, PlacedPath, PlacedPlant, PlantKind, ResidentState, TimeSetting } from './state';
 
 export const SAVE_VERSION = 1;
 export const GARDEN_KEY = 'kai:garden';
@@ -40,7 +40,10 @@ const path = (v: unknown): PlacedPath | null =>
   isObj(v) && str(v.id) && Array.isArray(v.cols) && v.cols.every(colInFrame) && v.cols.length > 0 ? { id: v.id, cols: [...(v.cols as number[])] } : null;
 const building = (v: unknown): PlacedBuilding | null =>
   isObj(v) && str(v.id) && str(v.designId) && Number.isInteger(v.x) && Number.isInteger(v.z) && inFrame(v.x) && inFrame(v.z) && num(v.rot) && num(v.placedAt)
-    ? { id: v.id, designId: v.designId, x: v.x, z: v.z, rot: v.rot, placedAt: v.placedAt } : null;
+    ? { id: v.id, designId: v.designId, x: v.x, z: v.z, rot: v.rot, placedAt: v.placedAt, ...(Number.isInteger(v.ground) && (v.ground as number) > 0 && (v.ground as number) < 256 ? { ground: v.ground as number } : {}) } : null;
+const level = (v: unknown): PlacedLevel | null =>
+  isObj(v) && str(v.id) && Number.isInteger(v.h) && (v.h as number) > 0 && (v.h as number) < 256 && Array.isArray(v.cols) && v.cols.length > 0 && v.cols.every(colInFrame)
+    ? { id: v.id, cols: [...(v.cols as number[])], h: v.h as number } : null;
 const resident = (v: unknown): ResidentState | null =>
   isObj(v) && num(v.id) && str(v.species) && Object.hasOwn(SPECIES, v.species) && str(v.name) && Number.isInteger(v.x) && Number.isInteger(v.z) && (v.x === -1 || inFrame(v.x)) && (v.z === -1 || inFrame(v.z)) && (v.homeId === null || str(v.homeId))
     ? { id: v.id, species: v.species as Species, name: v.name, x: v.x, z: v.z, homeId: v.homeId as string | null } : null;
@@ -66,6 +69,7 @@ export function loadGarden(store: Storage = localStorage): GardenState | null {
       plants: list(g.plants, plant),
       paths: list(g.paths, path),
       buildings: list(g.buildings, building),
+      levels: list(g.levels, level),
       time: time(g.time),
       residents: list(g.residents, resident),
     };

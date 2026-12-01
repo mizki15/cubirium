@@ -1,5 +1,5 @@
 /**
- * 「眺める」と「つくる」の切り替え（画面の右上）
+ * 「眺める」と「つくる」の切り替え（画面の右上。Tab でも）
  */
 export type Mode = 'view' | 'build';
 
@@ -14,10 +14,14 @@ export function createModeSwitch(onChange: (m: Mode) => void) {
   };
   const view = mk('view', '👀 眺める'), build = mk('build', '🛠 つくる');
   el.append(view, build);
+  let now: Mode = 'view';
   const set = (m: Mode) => {
+    now = m;
     view.classList.toggle('on', m === 'view');
     build.classList.toggle('on', m === 'build');
     onChange(m);
   };
-  return { el, set };
+  /** 眺める ⇄ つくる（Tab） */
+  const toggle = () => set(now === 'view' ? 'build' : 'view');
+  return { el, set, toggle, get mode() { return now; } };
 }

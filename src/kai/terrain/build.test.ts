@@ -27,4 +27,20 @@ describe('地形を作り直す', () => {
     const g = buildGarden({ seed: 7, shapes: [] });
     for (const t of g.trees) expect(g.world.walkable[col(t.x, t.z)]).toBe(0);
   });
+
+  it('ならした列は同じ高さになり、歩ける。陸だけの指定なら水の列は変えない', () => {
+    const base = buildGarden({ seed: 7, shapes: [] });
+    const land: number[] = [];
+    for (let x = 150; x < 156; x++) land.push(col(x, 150));
+    const g = buildGarden({ seed: 7, shapes: [], flats: [{ cols: land, h: 20 }] });
+    for (const c of land) { expect(g.world.heights[c]).toBe(20); expect(g.world.walkable[c]).toBe(1); }
+    // 池の芯（水の列）は、陸だけの指定ではならさない
+    const pond: PlacedShape = { id: 'p', kind: 'pond', x: 160, z: 160, size: 'm', rot: 0 };
+    const wet = buildGarden({ seed: 7, shapes: [pond] });
+    const center = col(160, 160);
+    expect(wet.world.heights[center]).toBeLessThan(wet.world.waterLevel);
+    const g2 = buildGarden({ seed: 7, shapes: [pond], flats: [{ cols: [center], h: 20, landOnly: true }] });
+    expect(g2.world.heights[center]).toBe(wet.world.heights[center]);
+    expect(base.world.heights[land[0]]).not.toBe(undefined);
+  });
 });

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { FRAME } from '../world/plots';
-import { lineCols } from './paths';
+import { lineCols, widen } from './paths';
 
 const xz = (c: number) => [c % FRAME, Math.floor(c / FRAME)];
 
@@ -19,5 +19,16 @@ describe('道の線', () => {
 
   it('同じ点なら 1 列', () => {
     expect(lineCols({ x: 5, z: 6 }, { x: 5, z: 6 })).toEqual([5 + 6 * FRAME]);
+  });
+
+  it('太さ 2・3 の道は、線を横に広げる（重ならない）', () => {
+    const line = lineCols({ x: 150, z: 150 }, { x: 155, z: 150 });
+    expect(widen(line, 1)).toEqual(line);
+    const w3 = widen(line, 3);
+    expect(w3.length).toBe(line.length * 3);
+    expect(new Set(w3).size).toBe(w3.length);
+    expect(w3).toContain(150 + 149 * FRAME);
+    expect(w3).toContain(155 + 151 * FRAME);
+    expect(widen(line, 2).length).toBe(line.length * 2);
   });
 });
