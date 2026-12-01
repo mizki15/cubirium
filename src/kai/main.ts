@@ -33,6 +33,8 @@ import { SKY } from '../render/sky';
 import type { Placement } from '../world/terrain';
 import { GRAPHICS, GRAPHICS_KEY, loadGraphics, type GraphicsId } from './graphics';
 import { Menus } from './ui/menus';
+import { GlassCase, caseBox } from './view/glassCase';
+import { buildingBase } from './buildings';
 import { DebugPanel } from './ui/debug';
 
 async function start() {
@@ -129,6 +131,16 @@ async function start() {
   s.garden.add(buildingView.group);
   const buildingCols = (g: GardenState) => buildingColsOf(g, shelfStore);
   onGarden.push((g) => { if (world) buildingView.sync(g.buildings, (id) => shelfStore.design(id), world, Date.now()); });
+
+  // 箱庭のまわりのガラスのケース（開いた区画・いちばん高い地面と建物に合わせる）
+  const glass = new GlassCase();
+  s.scene.add(glass.group);
+  onGarden.push((g) => {
+    if (!world) return;
+    let top = 0;
+    for (const b of g.buildings) { const d = shelfStore.design(b.designId); if (d) top = Math.max(top, buildingBase(b, d, world.heights) + d.bounds.max[1]); }
+    glass.set(caseBox(g.plots, world.heights, top));
+  });
 
   // 生き物
   const fireflies = new Fireflies();

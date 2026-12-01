@@ -1,0 +1,25 @@
+import { describe, expect, it } from 'vitest';
+import { FRAME, START_PLOT, plotRect } from '../../world/plots';
+import { caseBox } from './glassCase';
+
+describe('ガラスのケースの大きさ', () => {
+  it('開いた区画を少し余白をとって囲み、天井はいちばん高い地面と建物より上', () => {
+    const heights = new Int16Array(FRAME * FRAME);
+    const r = plotRect(START_PLOT);
+    heights[r.x0 + 5 + (r.z0 + 5) * FRAME] = 30;
+    const b = caseBox(1 << START_PLOT, heights, 0);
+    expect(b.x0).toBeLessThan(r.x0 - FRAME / 2);
+    expect(b.x1).toBeGreaterThan(r.x1 - FRAME / 2);
+    expect(b.z1 - b.z0).toBeCloseTo(b.x1 - b.x0);
+    expect(b.y0).toBeLessThanOrEqual(0);
+    expect(b.y1).toBeGreaterThanOrEqual(30 + 16);
+    expect(caseBox(1 << START_PLOT, heights, 60).y1).toBeGreaterThanOrEqual(66); // 高い建物
+  });
+
+  it('となりの区画を開くと、その分広がる', () => {
+    const heights = new Int16Array(FRAME * FRAME);
+    const a = caseBox(1 << START_PLOT, heights, 0), b = caseBox((1 << START_PLOT) | (1 << (START_PLOT + 1)), heights, 0);
+    expect(b.x1 - b.x0).toBeCloseTo(a.x1 - a.x0 + 64);
+    expect(b.z1 - b.z0).toBeCloseTo(a.z1 - a.z0);
+  });
+});

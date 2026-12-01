@@ -2,7 +2,8 @@
  * 種と形の一覧から、箱庭（開いた区画）を作り直す。ワーカーからもテストからも呼ぶ
  */
 import { isWalkableTop } from '../../world/blocks';
-import { buildChunk, buildMesh, transformMesh } from '../../world/mesher';
+import { buildMesh, transformMesh } from '../../world/mesher';
+import { buildKaiChunk } from './chunk';
 import { buildTreeModel } from '../../world/details';
 import { FRAME, PLOT_COUNT, START_PLOT, chunksOfPlot, isOpen } from '../../world/plots';
 import { DEFAULT_PARAMS, TREE_VARIANTS, createWorld, generatePlot, type Placement, type World, type WorldData } from '../../world/terrain';
@@ -66,7 +67,7 @@ export function buildGarden(req: { seed: number; shapes: PlacedShape[]; blocked?
   const fit = (list: Placement[]) => list.map(onGround).filter((p): p is Placement => p !== null);
   const treesOut = fit(trees), flowersOut = fit(flowers);
   for (const t of treesOut) w.walkable[colOf(t)] = 0;
-  const chunks = openPlots(plots).flatMap(chunksOfPlot).map(([cx, cz]) => buildChunk(w.voxels, FRAME, w.height, cx, cz, w.waterLevel));
+  const chunks = openPlots(plots).flatMap(chunksOfPlot).map(([cx, cz]) => buildKaiChunk(w.voxels, FRAME, w.height, cx, cz, w.waterLevel));
   const { trees: _t, flowers: _f, ...rest } = w;
   return { world: rest, chunks, trees: treesOut, flowers: flowersOut };
 }

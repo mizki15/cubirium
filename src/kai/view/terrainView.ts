@@ -3,6 +3,7 @@
  * 描き方は今の版の game/controller.ts の setChunk・buildDecor と同じ
  */
 import { useSlopeShadowOffset } from './shadowBias';
+import { addSurfaceBump } from './surfaceBump';
 import * as THREE from 'three/webgpu';
 import type { MeshData } from '../../world/mesher';
 import type { ChunkMesh, DetailModel } from '../../world/plotBuild';
@@ -22,6 +23,9 @@ function makeMats(st: Style) {
   };
   // 日差しをかすめる面に影の縞が出ないよう、影を受ける位置の浮かせ方を差し替える（水は影を受ける面が平らなのでそのまま）
   for (const m of [mats.detailMat, mats.flowerMat, mats.buildingMat]) useSlopeShadowOffset(m);
+  // うっすらランダムな凹凸（木のボクセルと建物。花はローポリなので足さない）
+  addSurfaceBump(mats.detailMat, 'detail', st.toon);
+  addSurfaceBump(mats.buildingMat, 'building', st.toon);
   return mats;
 }
 
@@ -29,6 +33,7 @@ function makeMats(st: Style) {
 const terrainMaterial = (...a: Parameters<typeof createTerrainMaterial>) => {
   const m = createTerrainMaterial(...a);
   useSlopeShadowOffset(m);
+  addSurfaceBump(m, 'terrain', a[4]);
   return m;
 };
 import { buildLowPolyFlower } from '../../creatures/flowers';
