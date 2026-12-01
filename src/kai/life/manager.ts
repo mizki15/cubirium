@@ -18,6 +18,7 @@ import { buildingBase, characterOf, footprintOf } from '../buildings';
 import { overlayBuildings } from '../solid';
 import { solidCached } from '../placeBuildings';
 import { visitorWeight } from './weights';
+import { flightClear, pathClear } from './flight';
 import { housesToMoveInto, onHouseRemoved, pickMoveIn } from './residents';
 
 /** 同時にいる訪問者の上限 */
@@ -48,6 +49,8 @@ export class LifeManager {
   private pending: { houseId: string; at: number }[] = [];
   private animals = new Map<number, Animal>();
   private visitors: Visitor[] = [];
+  /** 建物の高さを入れない地面（土地の数え・すみか探し）。飛ぶ生き物の軌道が同じ高さかを比べるのに使う */
+  private groundH: Int16Array | null = null;
   private trees = new Map<number, Placement>();
   private visitT = VISIT_CHECK_S - 3;
   private saveT = 0;
@@ -65,6 +68,7 @@ export class LifeManager {
     if (!this.world) this.world = { ...w, walkable, heights: fly, trees: [], flowers: [] };
     else Object.assign(this.world, { ...w, walkable, heights: fly });
     const lw = this.world;
+    this.groundH = heights;
     this.houses = g.buildings.flatMap((b) => {
       const d = this.d.design(b.designId);
       return d ? [{ id: b.id, cols: footprintOf(d, b.x, b.z, b.rot), character: characterOf(d), x: b.x, z: b.z }] : [];
@@ -107,7 +111,8 @@ export class LifeManager {
     }
     this.syncAnimals();
     // 居場所が合わなくなった訪問者は帰す
-    for (const v of [...this.visitors]) if (v.def.motion !== 'glow' && !habitatCols(this.input, v.def.habitat).includes(v.home)) this.removeVisitor(v);
+    // 後から建物を置いて軌道がふさがった飛ぶ生き物も帰す（屋根の高さへ跳ねる瞬間移動にしない）
+    for (const v of [...this.visitors]) if ((v.def.motion !== 'glow' && !habitatCols(this.input, v.def.habitat).includes(v.home)) || !this.flightOk(v.def.id, v.home)) this.removeVisitor(v);
   }
 
   /** 住人の一覧に合わせて、動物を置く・消す */
@@ -180,15 +185,19 @@ export class LifeManager {
     if (!input || !w || this.visitors.some((v) => v.def.id === def.id)) return false;
     const onTree = def.motion === 'perch' || def.motion === 'glide';
     const shape = (c: number) => { const t = this.trees.get(c); return t ? this.d.treeShape(t) : null; };
-    const cols = def.motion === 'glow' ? [0] : onTree ? habitatCols(input, def.habitat).filter((c) => shape(c)) : habitatCols(input, def.habitat);
+    // 飛ぶ生き物は、軌道が建物にかからない（同じくらいの高さで飛べる）所だけをすみかにする
+    const clear = (c: number) => this.flightOk(def.id, c);
+    const cols = (def.motion === 'glow' ? [0] : onTree ? habitatCols(input, def.habitat).filter((c) => shape(c)) : habitatCols(input, def.habitat)).filter(clear);
     if (!cols.length) return false;
     const pick = (a: number[]) => a[Math.floor(Math.random() * a.length)];
     const home = pick(cols);
     const place: VisitorPlace = {};
     if (onTree) place.tree = shape(home);
     if (def.motion === 'glide') {
-      const far = cols.filter((c) => { const dd = Math.hypot((c % FRAME) - (home % FRAME), Math.floor(c / FRAME) - Math.floor(home / FRAME)); return dd >= 4 && dd <= 14; });
+      // 滑空する先の木は、まっすぐ飛ぶ道筋に建物が無いもの。無ければ、近くへ滑空して戻る（その道筋も建物が無いこと）
+      const far = cols.filter((c) => { const dd = Math.hypot((c % FRAME) - (home % FRAME), Math.floor(c / FRAME) - Math.floor(home / FRAME)); return dd >= 4 && dd <= 14 && this.pathOk(home, c); });
       if (far.length) { place.second = pick(far); place.tree2 = shape(place.second); }
+      else if (!this.pathOk(home, home + 5 + 2 * FRAME)) return false;
     }
     if (def.motion === 'wall') {
       const spot = houseWallSpots(input).find((s) => s.col === home);
@@ -201,6 +210,15 @@ export class LifeManager {
     this.d.group.add(v.object);
     if (def.id === 'firefly') this.d.fireflies.setPresent(true);
     return true;
+  }
+
+  /** 飛ぶ生き物が home をすみかにして、建物にかからずに飛べるか */
+  private flightOk(id: string, home: number) {
+    return !this.world || !this.groundH || flightClear(id, home, this.world.heights, this.groundH);
+  }
+
+  private pathOk(a: number, b: number) {
+    return !this.world || !this.groundH || pathClear(a, b, this.world.heights, this.groundH);
   }
 
   private removeVisitor(v: Visitor) {
