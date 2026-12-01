@@ -63,4 +63,30 @@ describe('建物の立体の形', () => {
     expect(blocked.has(col(170, 150))).toBe(true);
     expect(blocked.has(col(150, 150))).toBe(false);
   });
+
+  it('家のまわり 1 列は歩けない（体が壁にめり込まない）。橋の床の入り口はふさがない', () => {
+    const heights = new Int16Array(FRAME * FRAME).fill(16), walkable = new Uint8Array(FRAME * FRAME).fill(1);
+    overlayBuildings(heights, walkable, [
+      { solid: solidOf(BRIDGE, 150, 150, 0), base: 16, ground: groundCols(BRIDGE, 150, 150, 0) },
+      { solid: solidOf(EAVES, 170, 150, 0), base: 16, ground: groundCols(EAVES, 170, 150, 0) },
+    ]);
+    // 家の壁は x 168〜172。そのとなりの 167 は歩けず、166 は歩ける（屋根の下は高いので通れる）
+    expect(walkable[col(167, 150)]).toBe(0);
+    expect(walkable[col(167, 147)]).toBe(0); // ななめのとなり
+    expect(walkable[col(166, 150)]).toBe(1);
+    // 橋：床と、床の端の前の岸は歩ける
+    expect(walkable[col(150, 150)]).toBe(1);
+    expect(walkable[col(145, 150)]).toBe(1);
+  });
+
+  it('地面に着いていなくても、動物の背丈より低い部品の下は歩けない', () => {
+    const ARCH = design([
+      { name: 'stone', pivot: [0, 0, 0], cubes: [{ origin: [-48, 0, -8], size: [16, 16, 16] }, { origin: [32, 0, -8], size: [16, 16, 16] }, { origin: [-48, 16, -8], size: [96, 32, 16] }] },
+    ]);
+    const heights = new Int16Array(FRAME * FRAME).fill(16), walkable = new Uint8Array(FRAME * FRAME).fill(1);
+    const blocked = overlayBuildings(heights, walkable, [{ solid: solidOf(ARCH, 150, 150, 0), base: 16, ground: groundCols(ARCH, 150, 150, 0) }]);
+    expect(walkable[col(150, 150)]).toBe(0);
+    expect(blocked.has(col(150, 150))).toBe(true);
+  });
 });
+

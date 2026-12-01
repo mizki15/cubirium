@@ -78,16 +78,38 @@ export function deckTops(s: Solid): Map<number, number> {
   return out;
 }
 
+/** 動物の背丈（ボクセル）。地面からこれより低い所に部品がある列はくぐれない */
+export const CREATURE_HEIGHT = 1.2;
+
 /**
  * 生き物が歩く世界に建物を重ねる（heights・walkable を書き換える。地形の配列の写しに使う）。
- * 低い床（橋・縁台）は床の高さで歩け、ほかの足元は歩けない。歩けなくした列を返す
+ * - 低い床（橋・縁台）は床の高さで歩ける
+ * - ほかの足元と、動物の背丈より低い所に部品がある列は歩けない（返す一覧）
+ * - その外側 1 列（ななめも）も歩けない。動物は列の真ん中で歩けるかを見るので、
+ *   これが無いと体の半分が壁にめり込む。ただし床のとなりの列（橋の入り口）はふさがない
  */
 export function overlayBuildings(heights: Int16Array, walkable: Uint8Array, list: readonly { solid: Solid; base: number; ground: readonly number[] }[]): Set<number> {
-  const blocked = new Set<number>();
+  const blocked = new Set<number>(), decks = new Set<number>();
+  const ground0 = (c: number) => heights[c];
   for (const b of list) {
-    const decks = deckTops(b.solid);
-    for (const c of b.ground) if (!decks.has(c)) { walkable[c] = 0; blocked.add(c); }
-    for (const [c, t] of decks) { heights[c] = Math.max(heights[c], b.base + t); walkable[c] = 1; blocked.delete(c); }
+    const tops = deckTops(b.solid);
+    for (const c of b.ground) if (!tops.has(c)) blocked.add(c);
+    // 地面に着いていない部品：地面から背丈より低ければ、くぐれない
+    for (const [c, l] of b.solid) {
+      if (tops.has(c) || blocked.has(c)) continue;
+      if (b.base + l[0][0] - ground0(c) < CREATURE_HEIGHT) blocked.add(c);
+    }
+    for (const [c, t] of tops) { heights[c] = Math.max(heights[c], b.base + t); decks.add(c); }
   }
+  for (const c of decks) blocked.delete(c);
+  const nearDeck = (c: number) => [1, -1, FRAME, -FRAME].some((d) => decks.has(c + d));
+  for (const c of blocked) {
+    walkable[c] = 0;
+    for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) {
+      const n = c + dx + dz * FRAME;
+      if (!blocked.has(n) && !decks.has(n) && !nearDeck(n)) walkable[n] = 0;
+    }
+  }
+  for (const c of decks) walkable[c] = 1;
   return blocked;
 }
