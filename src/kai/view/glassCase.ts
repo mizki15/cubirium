@@ -1,12 +1,14 @@
 /**
  * 箱庭のガラスのケース：木の底板（ガラスより少し大きい）の上に、滑らかなガラスの板（四方の壁と天井）を立てる。
- * ガラスは厚みのある板で、部屋の光を映し（MeshPhysical）、正面からはほとんど透け、斜めから見るほど映り込みが強い（フレネル）。
+ * ガラスは厚みのある板で、色を持たず、部屋の映り込みと光の照り返しだけを背景に足して光らせる（艶）。
+ * 斜めから見るほど映り込みが強く（フレネル）、カメラの方を向いた板は映り込みを消して透かす（中を見やすく）。
  * 影は落とさず、選ぶ・置く操作にも関わらない（置く場所は地面の高さから決めているため）
  */
 import * as THREE from 'three/webgpu';
-import { abs, dot, float, mix, normalView, positionViewDirection, pow } from 'three/tsl';
+import { abs, dot, float, mix, normalView, positionViewDirection, pow, uniform } from 'three/tsl';
 import { FRAME, boundsOf, isOpenCol } from '../../world/plots';
-import { woodMaterial } from './wood';
+import { BOARD_WOOD, woodMaterial } from './wood';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 
 /** 区画のまわりの余白（列） */
 const MARGIN = 2;
@@ -36,27 +38,39 @@ export function caseBox(plots: number, heights: Int16Array, buildingTop: number)
   };
 }
 
+/** ガラスの 1 枚の板：外向きの向き（カメラの方を向いたら透かす）と、透かし具合 */
+interface Panel { mesh: THREE.Mesh; out: THREE.Vector3; center: THREE.Vector3; fade: { value: number } }
+
 export class GlassCase {
   readonly group = new THREE.Group();
-  private glass: THREE.Mesh;
+  private panels: Panel[] = [];
   private board: THREE.Mesh;
   private key = '';
+  private tmp = new THREE.Vector3();
 
   constructor() {
-    const glass = new THREE.MeshPhysicalNodeMaterial({
-      transparent: true, depthWrite: false, side: THREE.DoubleSide,
-      color: 0x101614, roughness: 0.02, metalness: 0, ior: 1.5, specularIntensity: 1, envMapIntensity: 1,
-    });
-    // ガラスそのものの色は暗くして、白く濁らせない（見えるのは部屋の映り込みと光の照り返しだけ）。
-    // フレネル：正面（視線と面がまっすぐ）ではほぼ透明、かすめて見るほど映り込みが強い
-    const facing = abs(dot(normalView, positionViewDirection));
-    glass.opacityNode = mix(float(0.06), float(0.75), pow(float(1).sub(facing), 5));
-    this.glass = new THREE.Mesh(new THREE.BufferGeometry(), glass);
-    this.glass.renderOrder = 10;
-    this.glass.castShadow = this.glass.receiveShadow = false;
-    this.board = new THREE.Mesh(new THREE.BufferGeometry(), woodMaterial(0x6b4a2e, 0x3d2614, 4, 0.45));
+    // 5 枚：手前・奥・左・右・天井（外向き）
+    const outs = [new THREE.Vector3(0, 0, -1), new THREE.Vector3(0, 0, 1), new THREE.Vector3(-1, 0, 0), new THREE.Vector3(1, 0, 0), new THREE.Vector3(0, 1, 0)];
+    for (const out of outs) {
+      const fade = uniform(1);
+      const m = new THREE.MeshPhysicalNodeMaterial({
+        transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
+        color: 0x000000, roughness: 0.02, metalness: 0, ior: 1.5, specularIntensity: 1,
+        clearcoat: 1, clearcoatRoughness: 0.01, envMapIntensity: 1.8,
+      });
+      // 艶：ガラスは色を持たず、部屋の映り込みと光の照り返しだけを背景に足す（透けたまま光る）。
+      // 正面から見ると弱く、かすめて見るほど強い（フレネル）。カメラの方を向いた板は fade で消す（中を見やすく）
+      const facing = abs(dot(normalView, positionViewDirection));
+      m.opacityNode = mix(float(0.35), float(1), pow(float(1).sub(facing), 4)).mul(fade);
+      const mesh = new THREE.Mesh(new THREE.BufferGeometry(), m);
+      mesh.renderOrder = 10;
+      mesh.castShadow = mesh.receiveShadow = false;
+      this.panels.push({ mesh, out, center: new THREE.Vector3(), fade });
+      this.group.add(mesh);
+    }
+    this.board = new THREE.Mesh(new THREE.BufferGeometry(), woodMaterial(BOARD_WOOD));
     this.board.castShadow = this.board.receiveShadow = true;
-    this.group.add(this.glass, this.board);
+    this.group.add(this.board);
     this.group.name = 'glassCase';
   }
 
@@ -66,21 +80,40 @@ export class GlassCase {
     if (key === this.key) return;
     this.key = key;
     const w = b.x1 - b.x0, h = b.y1 - b.y0, d = b.z1 - b.z0, t = GLASS_THICK;
-    const cx = (b.x0 + b.x1) / 2, cz = (b.z0 + b.z1) / 2;
+    const cx = (b.x0 + b.x1) / 2, cy = b.y0 + h / 2, cz = (b.z0 + b.z1) / 2;
     // ガラス：四方の壁（底板の上に立つ）と天井。厚みのある板
-    const panels = [
-      new THREE.BoxGeometry(w + 2 * t, h, t).translate(cx, b.y0 + h / 2, b.z0 - t / 2),
-      new THREE.BoxGeometry(w + 2 * t, h, t).translate(cx, b.y0 + h / 2, b.z1 + t / 2),
-      new THREE.BoxGeometry(t, h, d).translate(b.x0 - t / 2, b.y0 + h / 2, cz),
-      new THREE.BoxGeometry(t, h, d).translate(b.x1 + t / 2, b.y0 + h / 2, cz),
-      new THREE.BoxGeometry(w + 2 * t, t, d + 2 * t).translate(cx, b.y1 + t / 2, cz),
+    const shapes: [THREE.BufferGeometry, THREE.Vector3][] = [
+      [new THREE.BoxGeometry(w + 2 * t, h, t), new THREE.Vector3(cx, cy, b.z0 - t / 2)],
+      [new THREE.BoxGeometry(w + 2 * t, h, t), new THREE.Vector3(cx, cy, b.z1 + t / 2)],
+      [new THREE.BoxGeometry(t, h, d), new THREE.Vector3(b.x0 - t / 2, cy, cz)],
+      [new THREE.BoxGeometry(t, h, d), new THREE.Vector3(b.x1 + t / 2, cy, cz)],
+      [new THREE.BoxGeometry(w + 2 * t, t, d + 2 * t), new THREE.Vector3(cx, b.y1 + t / 2, cz)],
     ];
-    this.glass.geometry.dispose();
-    this.glass.geometry = mergeBoxes(panels);
+    shapes.forEach(([g, c], i) => {
+      const p = this.panels[i];
+      p.mesh.geometry.dispose();
+      p.mesh.geometry = g.translate(c.x, c.y, c.z);
+      p.center.copy(c);
+    });
     // 底板：ガラスより少し大きい木の板。上面が地面の底（高さ 0）
     this.board.geometry.dispose();
-    this.board.geometry = new THREE.BoxGeometry(w + 2 * (t + BOARD_LIP), BOARD_THICK, d + 2 * (t + BOARD_LIP)).translate(cx, b.y0 - BOARD_THICK / 2, cz);
+    // 角を丸めた板（写真のような木の板に見えるよう）
+    this.board.geometry = new RoundedBoxGeometry(w + 2 * (t + BOARD_LIP), BOARD_THICK, d + 2 * (t + BOARD_LIP), 3, 0.5).translate(cx, b.y0 - BOARD_THICK / 2, cz);
   }
+
+  /** 毎フレーム：カメラの方を向いた板ほど透かす */
+  update(camera: THREE.Camera) {
+    for (const p of this.panels) {
+      const toCam = this.tmp.copy(camera.position).sub(p.center).normalize();
+      p.fade.value = panelFade(p.out.dot(toCam));
+    }
+  }
+}
+
+/** 板の映り込みの強さ（facing：板の外向きと、板からカメラへの向きの内積。こちらを向くほど 1） */
+export function panelFade(facing: number): number {
+  const t = Math.min(1, Math.max(0, (facing - 0.1) / 0.5));
+  return 1 - 0.92 * t * t * (3 - 2 * t);
 }
 
 /** 箱の形をつなげて 1 つにする（位置と法線だけ） */

@@ -343,6 +343,7 @@ async function start() {
     applyLook(history.current.time, s, dt);
     view.showFlowers(history.current.time.season !== 3);
     walkCamera(dt);
+    glass.update(s.camera);
     debug.update(dt);
     interact.placeBar();
     buildingView.update(Date.now());

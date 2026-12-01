@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { FRAME, START_PLOT, plotRect } from '../../world/plots';
-import { caseBox } from './glassCase';
+import { caseBox, panelFade } from './glassCase';
 
 describe('ガラスのケースの大きさ', () => {
   it('開いた区画を少し余白をとって囲み、天井はいちばん高い地面と建物より上', () => {
@@ -22,4 +22,12 @@ describe('ガラスのケースの大きさ', () => {
     expect(b.x1 - b.x0).toBeCloseTo(a.x1 - a.x0 + 64);
     expect(b.z1 - b.z0).toBeCloseTo(a.z1 - a.z0);
   });
+
+  it('カメラの方を向いたガラスの板は映り込みを消して透かし、横や奥の板は艶を残す', () => {
+    expect(panelFade(1)).toBeLessThan(0.1); // まっすぐこちらを向いた板
+    expect(panelFade(0)).toBe(1); // 横を向いた板
+    expect(panelFade(-1)).toBe(1); // 奥の板
+    expect(panelFade(0.35)).toBeGreaterThan(panelFade(0.6));
+  });
 });
+

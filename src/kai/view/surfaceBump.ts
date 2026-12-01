@@ -2,7 +2,7 @@
  * ブロックと建物に、うっすらランダムな凹凸（バンプ）を足して、少し立体感を出す。
  * 面ごとの小さなかたまり（cell）ごとにランダムに傾け、なめらかなノイズも少し重ねる。
  * 法線の、面に沿う向きの成分だけを足すので、面の向き（トゥーンの光の段）は大きく変わらない。
- * トゥーンは光を段に分けるので法線の傾きが見えにくい。その時は、傾けた向きと日差しの向きから明るさも少し変える。
+ * トゥーンは光を段に分けるので、法線は傾けず（段の境目をまたいでまだらになる）、傾けた向きと日差しの向きから明るさだけを少し変える。
  * 今の版の材質（render/materials.ts）は変えず、改で作った材質の法線にだけ足す（地形の角丸などはそのまま残る）
  */
 import * as THREE from 'three/webgpu';
@@ -36,9 +36,13 @@ export function addSurfaceBump(m: THREE.Material, kind: keyof typeof BUMP, toon 
   const t = p.sub(n.mul(dot(p, n)));
   const tView = cameraViewMatrix.mul(vec4(t, 0)).xyz;
   const mat = m as THREE.MeshStandardNodeMaterial;
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const base: any = mat.normalNode ?? normalView;
-  mat.normalNode = normalize(base.add(tView));
+  // トゥーンでは面の向きを傾けない：光の段の境目（当たり方 0.05）をブロックごとにまたいで、
+  // 日差しをかすめる面（昼の側面など）が白と黒のまだらになるため。明るさだけを少し変える
+  if (!toon) {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const base: any = mat.normalNode ?? normalView;
+    mat.normalNode = normalize(base.add(tView));
+  }
   if (toon && mat.colorNode) {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const color: any = mat.colorNode;
