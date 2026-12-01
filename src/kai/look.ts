@@ -10,13 +10,19 @@ import { SKY } from '../render/sky';
 import type { KaiScene } from './scene';
 import type { TimeSetting } from './state';
 import { updateShadowBias } from './view/shadowBias';
+import { stepSunHour } from './sunStep';
 
 const focus = new THREE.Vector3();
 
-export function applyLook(t: TimeSetting, s: KaiScene): void {
+/** 影を落とす太陽の時刻（刻んだもの） */
+let sunHour: number | null = null;
+
+export function applyLook(t: TimeSetting, s: KaiScene, dt = 0): void {
   focus.copy(s.controls.target);
   const shadowR = Math.min(160, Math.max(48, s.camera.position.distanceTo(s.controls.target) * 0.9));
-  s.daylight.apply(t.hour, focus, shadowR, WEATHER_PARAMS.clear);
+  // 太陽（光と影の向き・空の色）は刻んだ時刻で。影が這うように動き続けないように
+  sunHour = stepSunHour(sunHour, t.hour, dt);
+  s.daylight.apply(sunHour, focus, shadowR, WEATHER_PARAMS.clear);
   updateShadowBias(s.daylight.sun, shadowR);
   U.windowGlow.value = windowGlowAt(t.hour);
   U.grassColor.value.setHex(SEASON_COLORS[t.season].grass);

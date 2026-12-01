@@ -5,7 +5,7 @@
  * 改で作る材質にだけ、この浮かせ方を上書きする（今の版のファイルは変えない）
  */
 import * as THREE from 'three/webgpu';
-import { dot, float, max, min, normalWorldGeometry, positionWorld, sqrt, uniform } from 'three/tsl';
+import { dot, float, max, min, normalWorldGeometry, positionWorld, smoothstep, sqrt, uniform } from 'three/tsl';
 
 /** どの面でも浮かせる量（今の版と同じくらい） */
 const BASE = 0.05;
@@ -16,6 +16,21 @@ const PER_SLOPE = 1.5;
 const MAX_SLOPE = 8;
 /** 日差しの当たり方の下限（これより小さい面は、上限の角度とみなす） */
 const MIN_NDL = MAX_SLOPE ** -1 / Math.sqrt(1 + MAX_SLOPE ** -2);
+
+/**
+ * 日差しをかすめる面（当たり方 PUSH_FROM 未満）は、影を受ける位置を太陽の方へ PUSH ブロックまでずらす。
+ * となりの段や建物の飾りが落とす細長い影（かすめる面に斜めの三角形がたくさん並び、まだらに見える）を出さないため。
+ * 離れた木や建物の影は残る
+ */
+const PUSH = 2.5;
+const PUSH_FROM = 0.5;
+const PUSH_FULL = 0.15;
+const smooth = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+
+/** 太陽の方へずらす量（ブロック）。ndl：面の向きと日差しの向きの内積 */
+export function lightPush(ndl: number): number {
+  return PUSH * smooth(PUSH_FROM, PUSH_FULL, ndl);
+}
 
 /** 浮かせる量（ワールドの長さ）。ndl：面の向きと日差しの向きの内積、texel：影の地図の 1 画素の大きさ */
 export function shadowOffset(ndl: number, texel: number): number {
@@ -35,7 +50,8 @@ export function useSlopeShadowOffset(m: THREE.Material) {
   const ndl = max(dot(n, sunDirection), float(MIN_NDL));
   const slope = min(sqrt(float(1).sub(ndl.mul(ndl))).div(ndl), float(MAX_SLOPE));
   const off = float(BASE).add(shadowTexel.mul(float(PER_TEXEL).add(slope.mul(PER_SLOPE))));
-  (m as THREE.MeshStandardNodeMaterial).receivedShadowPositionNode = positionWorld.add(n.mul(off));
+  const push = float(1).sub(smoothstep(float(PUSH_FULL), float(PUSH_FROM), dot(n, sunDirection))).mul(PUSH);
+  (m as THREE.MeshStandardNodeMaterial).receivedShadowPositionNode = positionWorld.add(n.mul(off)).add(sunDirection.mul(push));
   m.needsUpdate = true;
 }
 

@@ -326,7 +326,7 @@ async function start() {
     if (timeSaveT > 30) { timeSaveT = 0; saveGarden(history.current); }
     dialT += dt;
     if (dialT > 0.5) { dialT = 0; dial.refresh(); }
-    applyLook(history.current.time, s);
+    applyLook(history.current.time, s, dt);
     view.showFlowers(history.current.time.season !== 3);
     walkCamera(dt);
     debug.update(dt);
