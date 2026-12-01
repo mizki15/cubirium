@@ -2,6 +2,7 @@
  * 地形（チャンク）と木・花を描く。作り直すたびに丸ごと入れ替える（箱庭は 1 区画なので軽い）。
  * 描き方は今の版の game/controller.ts の setChunk・buildDecor と同じ
  */
+import { useSlopeShadowOffset } from './shadowBias';
 import * as THREE from 'three/webgpu';
 import type { MeshData } from '../../world/mesher';
 import type { ChunkMesh, DetailModel } from '../../world/plotBuild';
@@ -13,13 +14,23 @@ interface Style { toon: boolean; toonLite: boolean; lite: boolean }
 /** 描き方ごとの材質（今の版の src/main.ts の makeMats と同じ） */
 function makeMats(st: Style) {
   const c = st.toonLite ? 1 : 3;
-  return {
+  const mats = {
     waterMat: (st.toon ? createToonWaterMaterial() : createWaterMaterial()) as THREE.Material,
     detailMat: createDetailMaterial(0, { toon: st.toon, cloudOctaves: c }) as THREE.Material,
     flowerMat: createDetailMaterial(0.12, { toon: st.toon, far: st.toonLite ? 90 : 0, cloudOctaves: c }) as THREE.Material,
     buildingMat: createDetailMaterial(0, { sway: false, windows: true, toon: st.toon, cloudOctaves: c }) as THREE.Material,
   };
+  // 日差しをかすめる面に影の縞が出ないよう、影を受ける位置の浮かせ方を差し替える（水は影を受ける面が平らなのでそのまま）
+  for (const m of [mats.detailMat, mats.flowerMat, mats.buildingMat]) useSlopeShadowOffset(m);
+  return mats;
 }
+
+/** 地形の材質（影を受ける位置の浮かせ方を差し替えたもの） */
+const terrainMaterial = (...a: Parameters<typeof createTerrainMaterial>) => {
+  const m = createTerrainMaterial(...a);
+  useSlopeShadowOffset(m);
+  return m;
+};
 import { buildLowPolyFlower } from '../../creatures/flowers';
 import { buildPathTile } from '../../game/paths';
 import type { PlacedPlant } from '../state';
@@ -95,7 +106,7 @@ export class TerrainView {
       this.typeTex = tex;
       const oldMat = this.terrainMat;
       this.dims = { size: w.size, height: w.height };
-      this.terrainMat = createTerrainMaterial(tex, w.size, w.height, this.style.lite, this.style.toon, this.style.toonLite);
+      this.terrainMat = terrainMaterial(tex, w.size, w.height, this.style.lite, this.style.toon, this.style.toonLite);
       for (const [t] of this.chunkMeshes.values()) t.material = this.terrainMat;
       oldMat?.dispose();
     }
@@ -197,7 +208,7 @@ export class TerrainView {
     const old = this.mats, next = makeMats(st);
     this.mats = next;
     const oldTerrain = this.terrainMat;
-    if (this.typeTex && this.dims) this.terrainMat = createTerrainMaterial(this.typeTex, this.dims.size, this.dims.height, st.lite, st.toon, st.toonLite);
+    if (this.typeTex && this.dims) this.terrainMat = terrainMaterial(this.typeTex, this.dims.size, this.dims.height, st.lite, st.toon, st.toonLite);
     const swap = new Map<THREE.Material, THREE.Material>([[old.waterMat, next.waterMat], [old.detailMat, next.detailMat], [old.flowerMat, next.flowerMat], [old.buildingMat, next.buildingMat]]);
     if (oldTerrain && this.terrainMat && oldTerrain !== this.terrainMat) swap.set(oldTerrain, this.terrainMat);
     this.group.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh && swap.has(m.material as THREE.Material)) m.material = swap.get(m.material as THREE.Material)!; });

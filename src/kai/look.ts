@@ -9,6 +9,7 @@ import { SEASON_COLORS } from '../calendar';
 import { SKY } from '../render/sky';
 import type { KaiScene } from './scene';
 import type { TimeSetting } from './state';
+import { updateShadowBias } from './view/shadowBias';
 
 const focus = new THREE.Vector3();
 
@@ -16,6 +17,7 @@ export function applyLook(t: TimeSetting, s: KaiScene): void {
   focus.copy(s.controls.target);
   const shadowR = Math.min(160, Math.max(48, s.camera.position.distanceTo(s.controls.target) * 0.9));
   s.daylight.apply(t.hour, focus, shadowR, WEATHER_PARAMS.clear);
+  updateShadowBias(s.daylight.sun, shadowR);
   U.windowGlow.value = windowGlowAt(t.hour);
   U.grassColor.value.setHex(SEASON_COLORS[t.season].grass);
   U.leafColor.value.setHex(SEASON_COLORS[t.season].leaf);
