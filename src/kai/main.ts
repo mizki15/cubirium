@@ -349,11 +349,19 @@ async function start() {
 
   const timer = new THREE.Timer();
   let timeSaveT = 0, dialT = 0;
-  // ローディング画面：地形とテクスチャ・模型がそろったら、数フレーム描いてから消す（長くかかっても 20 秒で消す）
+  // ローディング画面：地形とテクスチャ・模型がそろったら、シェーダーを先に用意して（開いた直後に止まらないように）、
+  // 数フレーム描いてから消す（長くかかっても 20 秒で消す）
   let readyFrames = 0;
+  let warm: 'no' | 'running' | 'done' = 'no';
   setTimeout(() => loading.finish(), 20000);
   s.renderer.setAnimationLoop(() => {
-    if (!loading.done && world && loading.assetsIdle && ++readyFrames > 3) loading.finish();
+    if (!loading.done && world && loading.assetsIdle) {
+      if (warm === 'no') {
+        warm = 'running';
+        loading.warming();
+        void s.renderer.compileAsync(s.scene, s.camera).catch(() => {}).finally(() => { warm = 'done'; });
+      } else if (warm === 'done' && ++readyFrames > 3) loading.finish();
+    }
     timer.update();
     const dt = Math.min(0.1, timer.getDelta());
     U.now.value = timer.getElapsed();

@@ -28,7 +28,10 @@ export class Loading {
 
   get done() { return this.finished; }
 
+  private warm = false;
   gpuReady() { this.gpu = true; this.draw(); }
+  /** シェーダーを用意している間 */
+  warming() { this.warm = true; this.draw(); }
   terrainReady() { this.terrain = true; this.draw(); }
 
   /** テクスチャと模型を読み終えたか */
@@ -38,7 +41,7 @@ export class Loading {
     const assets = this.total ? this.loaded / this.total : 0;
     const f = (this.gpu ? W_GPU : 0) + (this.terrain ? W_TERRAIN : 0) + W_ASSETS * assets;
     if (this.bar) this.bar.style.width = `${Math.round(Math.min(1, f) * 100)}%`;
-    if (this.label) this.label.textContent = !this.gpu ? 'グラフィックを準備しています' : !this.terrain ? '箱庭を組み立てています' : !this.assetsIdle ? `机と小物を並べています（${this.loaded}/${this.total}）` : 'もうすぐです';
+    if (this.label) this.label.textContent = !this.gpu ? 'グラフィックを準備しています' : !this.terrain ? '箱庭を組み立てています' : !this.assetsIdle ? `机と小物を並べています（${this.loaded}/${this.total}）` : this.warm ? '質感を整えています' : 'もうすぐです';
   }
 
   /** 準備ができたら呼ぶ：少し待って（最初の数フレームを描いてから）フェードで消す */
