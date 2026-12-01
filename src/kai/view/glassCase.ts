@@ -21,6 +21,8 @@ export const BOARD_THICK = 2.5;
 const BOARD_LIP = 3;
 /** ガラスの板の厚み */
 const GLASS_THICK = 1.2;
+/** ケースの内側から底板のふちまで（ガラスの厚み＋底板のはみ出し） */
+export const BOARD_LIP_TOTAL = GLASS_THICK + BOARD_LIP;
 
 export interface CaseBox { x0: number; x1: number; y0: number; y1: number; z0: number; z1: number }
 
@@ -65,13 +67,13 @@ export class GlassCase {
       const edge = float(1).sub(step(0.5, abs(dot(normalWorldGeometry, vec3(out.x, out.y, out.z)))));
       m.emissiveNode = color(0x8fd0c0).mul(edge).mul(0.35);
       m.opacityNode = mix(mix(float(0.35), float(1), pow(float(1).sub(facing), 4)), float(0.9), edge).mul(fade);
-      const mesh = new THREE.Mesh(new THREE.BufferGeometry(), m);
+      const mesh = new THREE.Mesh(new THREE.BoxGeometry(0.001, 0.001, 0.001), m);
       mesh.renderOrder = 10;
       mesh.castShadow = mesh.receiveShadow = false;
       this.panels.push({ mesh, out, center: new THREE.Vector3(), fade });
       this.group.add(mesh);
     }
-    this.board = new THREE.Mesh(new THREE.BufferGeometry(), brassMaterial());
+    this.board = new THREE.Mesh(new THREE.BoxGeometry(0.001, 0.001, 0.001), brassMaterial());
     this.board.castShadow = this.board.receiveShadow = true;
     this.group.add(this.board);
     this.group.name = 'glassCase';

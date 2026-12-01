@@ -33,16 +33,21 @@ import { SKY } from '../render/sky';
 import type { Placement } from '../world/terrain';
 import { GRAPHICS, GRAPHICS_KEY, loadGraphics, type GraphicsId } from './graphics';
 import { Menus } from './ui/menus';
-import { GlassCase, caseBox } from './view/glassCase';
+import { Loading } from './ui/loading';
+import { GlassCase, caseBox, type CaseBox } from './view/glassCase';
 import { buildingBase } from './buildings';
 import { DebugPanel } from './ui/debug';
 import { DeskLamp } from './view/deskLamp';
+import { DeskClutter } from './view/clutterView';
 import { LAMP_KEY, loadLampMode, type LampMode } from './lamp';
+
+const loading = new Loading(document.getElementById('loading'));
 
 async function start() {
   const app = document.getElementById('app')!;
   const ui = document.getElementById('ui')!;
   const s = await createScene(app);
+  loading.gpuReady();
   const view = new TerrainView();
   s.garden.add(view.group);
 
@@ -74,6 +79,7 @@ async function start() {
   worker.onmessage = (ev: MessageEvent<BuildResult>) => {
     const r = ev.data;
     if (r.type !== 'built') return;
+    loading.terrainReady();
     inFlight = false;
     if (queued) { const q = queued; queued = null; send(q); }
     if (r.models) view.setModels(r.models);
@@ -141,6 +147,9 @@ async function start() {
   const lamp = new DeskLamp();
   s.scene.add(lamp.group);
   let lampMode: LampMode = loadLampMode(localStorage);
+  // 机の上の小物（ケースのまわりに乱雑に。大きさはランプと同じ縮尺）
+  const clutter = new DeskClutter();
+  s.scene.add(clutter.group);
   onGarden.push((g) => {
     if (!world) return;
     let top = 0;
@@ -149,7 +158,9 @@ async function start() {
     glass.set(box);
     s.room.fit(box);
     lamp.fit(box);
+    caseNow = box;
   });
+  let caseNow: CaseBox | null = null;
 
   // 生き物
   const fireflies = new Fireflies();
@@ -338,7 +349,11 @@ async function start() {
 
   const timer = new THREE.Timer();
   let timeSaveT = 0, dialT = 0;
+  // ローディング画面：地形とテクスチャ・模型がそろったら、数フレーム描いてから消す（長くかかっても 20 秒で消す）
+  let readyFrames = 0;
+  setTimeout(() => loading.finish(), 20000);
   s.renderer.setAnimationLoop(() => {
+    if (!loading.done && world && loading.assetsIdle && ++readyFrames > 3) loading.finish();
     timer.update();
     const dt = Math.min(0.1, timer.getDelta());
     U.now.value = timer.getElapsed();
@@ -351,6 +366,8 @@ async function start() {
     dialT += dt;
     if (dialT > 0.5) { dialT = 0; dial.refresh(); }
     lamp.update(dt, SKY.night.value, lampMode);
+    // 小物はランプの縮尺に合わせる（ランプの模型が後から届いて縮尺が変わっても合わせ直す）
+    if (caseNow && lamp.pose) clutter.fit(caseNow, lamp.pose.scale, lamp.pose.base);
     applyLook(history.current.time, s, dt, lamp.level);
     view.showFlowers(history.current.time.season !== 3);
     walkCamera(dt);
@@ -368,5 +385,6 @@ async function start() {
 
 start().catch((e) => {
   console.error(e);
+  loading.fail(`うまく始められませんでした：${String(e)}`);
   document.body.insertAdjacentHTML('beforeend', `<p style="position:fixed;top:16px;left:16px;background:#fff;padding:12px">うまく始められませんでした：${String(e)}</p>`);
 });

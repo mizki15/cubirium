@@ -5,7 +5,7 @@
  */
 import * as THREE from 'three/webgpu';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { DEFAULT_BULB, lampFlicker, lampPose, lampWanted, type Bulb, type LampMode } from '../lamp';
+import { DEFAULT_BULB, lampFlicker, lampPose, lampWanted, type Bulb, type LampMode, type LampPose } from '../lamp';
 import type { CaseBox } from './glassCase';
 
 export const LAMP_MODEL_URL = 'models/desk_lamp.glb';
@@ -28,6 +28,8 @@ export class DeskLamp {
   private power = 0;
   /** 今の明るさ（0〜1。またたきを含む） */
   level = 0;
+  /** 今の置き方（机の上の小物も、この縮尺と台の位置に合わせる） */
+  pose: LampPose | null = null;
 
   constructor() {
     this.group.name = 'deskLamp';
@@ -82,6 +84,7 @@ export class DeskLamp {
     if (this.box && JSON.stringify(this.box) === JSON.stringify(box)) return;
     this.box = box;
     const p = lampPose(box, this.bulb);
+    this.pose = p;
     this.model.position.set(p.base.x, p.base.y, p.base.z);
     this.model.rotation.set(0, p.yaw, 0);
     this.model.scale.setScalar(p.scale);
