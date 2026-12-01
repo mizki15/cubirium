@@ -36,6 +36,8 @@ import { Menus } from './ui/menus';
 import { GlassCase, caseBox } from './view/glassCase';
 import { buildingBase } from './buildings';
 import { DebugPanel } from './ui/debug';
+import { DeskLamp } from './view/deskLamp';
+import { LAMP_KEY, loadLampMode, type LampMode } from './lamp';
 
 async function start() {
   const app = document.getElementById('app')!;
@@ -135,6 +137,10 @@ async function start() {
   // 箱庭のガラスのケースと木の底板・机（開いた区画・いちばん高い地面と建物に合わせる）
   const glass = new GlassCase();
   s.scene.add(glass.group);
+  // 机の上のデスクランプ（夜に箱庭を照らす。点け消しは設定で選ぶ）
+  const lamp = new DeskLamp();
+  s.scene.add(lamp.group);
+  let lampMode: LampMode = loadLampMode(localStorage);
   onGarden.push((g) => {
     if (!world) return;
     let top = 0;
@@ -142,6 +148,7 @@ async function start() {
     const box = caseBox(g.plots, world.heights, top);
     glass.set(box);
     s.room.fit(box);
+    lamp.fit(box);
   });
 
   // 生き物
@@ -246,6 +253,7 @@ async function start() {
     localStorage.setItem(GRAPHICS_KEY, g);
     s.setGraphics(GRAPHICS[g]);
     view.setGraphics(GRAPHICS[g]);
+    lamp.setShadowSize(GRAPHICS[g].shadow);
   };
   applyGraphics(graphics);
 
@@ -272,6 +280,8 @@ async function start() {
     },
     graphics: () => graphics,
     setGraphics: applyGraphics,
+    lamp: () => lampMode,
+    setLamp: (m) => { lampMode = m; localStorage.setItem(LAMP_KEY, m); },
     debug: { shown: () => debug.shown, set: (on) => debug.set(on) },
     onTitle: (shown) => {
       s.controls.autoRotate = shown;
@@ -324,7 +334,7 @@ async function start() {
   else menus.showTitle();
 
   // 開発用：コンソールから状態を見る・変える
-  Object.assign(window as unknown as Record<string, unknown>, { __kai: { history, changed, interact, shelfStore, life, menus, applyGraphics, get world() { return world; } } });
+  Object.assign(window as unknown as Record<string, unknown>, { __kai: { history, changed, interact, shelfStore, life, menus, applyGraphics, lamp, get world() { return world; } } });
 
   const timer = new THREE.Timer();
   let timeSaveT = 0, dialT = 0;
@@ -340,7 +350,8 @@ async function start() {
     if (timeSaveT > 30) { timeSaveT = 0; saveGarden(history.current); }
     dialT += dt;
     if (dialT > 0.5) { dialT = 0; dial.refresh(); }
-    applyLook(history.current.time, s, dt);
+    lamp.update(dt, SKY.night.value, lampMode);
+    applyLook(history.current.time, s, dt, lamp.level);
     view.showFlowers(history.current.time.season !== 3);
     walkCamera(dt);
     glass.update(s.camera);

@@ -17,7 +17,8 @@ const focus = new THREE.Vector3();
 /** 影を落とす太陽の時刻（刻んだもの） */
 let sunHour: number | null = null;
 
-export function applyLook(t: TimeSetting, s: KaiScene, dt = 0): void {
+/** lamp：デスクランプの明るさ（0〜1。点いている夜は部屋を暗くする） */
+export function applyLook(t: TimeSetting, s: KaiScene, dt = 0, lamp = 0): void {
   focus.copy(s.controls.target);
   const shadowR = Math.min(160, Math.max(48, s.camera.position.distanceTo(s.controls.target) * 0.9));
   // 太陽（光と影の向き・空の色）は刻んだ時刻で。影が這うように動き続けないように
@@ -25,7 +26,7 @@ export function applyLook(t: TimeSetting, s: KaiScene, dt = 0): void {
   s.daylight.apply(sunHour, focus, shadowR, WEATHER_PARAMS.clear);
   updateShadowBias(s.daylight.sun, shadowR);
   // 部屋の背景と光も、箱庭の中の時刻に合わせて夜は暗く
-  s.room.setNight(SKY.night.value);
+  s.room.setNight(SKY.night.value, lamp);
   U.windowGlow.value = windowGlowAt(t.hour);
   U.grassColor.value.setHex(SEASON_COLORS[t.season].grass);
   U.leafColor.value.setHex(SEASON_COLORS[t.season].leaf);

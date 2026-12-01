@@ -1,0 +1,92 @@
+/**
+ * デスクランプ：机の上、ガラスの外から夜の箱庭を照らす電気スタンド（見た目だけ。中の時刻と生き物は変えない）。
+ * ここは計算だけ（点け消し・またたき・置き場所）。形と光は view/deskLamp.ts
+ */
+import { BOARD_THICK, type CaseBox } from './view/glassCase';
+
+export type LampMode = 'auto' | 'on' | 'off';
+export const LAMP_MODES: LampMode[] = ['auto', 'on', 'off'];
+export const LAMP_MODE_NAMES: Record<LampMode, string> = { auto: '自動（夜に点く）', on: '常に点ける', off: '消す' };
+export const LAMP_KEY = 'kai:lamp';
+
+export function loadLampMode(store: Storage): LampMode {
+  const v = store.getItem(LAMP_KEY);
+  return v !== null && (LAMP_MODES as string[]).includes(v) ? (v as LampMode) : 'auto';
+}
+
+/** 自動で点く・消える夜の度合い（間は前のまま。明け方・夕方にちらつかないように） */
+const ON_AT = 0.6, OFF_AT = 0.4;
+
+/** 点いているべきか。night：0 昼〜1 夜、wasOn：今点いているか */
+export function lampWanted(mode: LampMode, night: number, wasOn: boolean): boolean {
+  if (mode !== 'auto') return mode === 'on';
+  if (night >= ON_AT) return true;
+  if (night <= OFF_AT) return false;
+  return wasOn;
+}
+
+/** 点いてからの秒数 t の明るさ（0〜1）。蛍光灯ほどではない、少しのまたたき */
+const FLICKER: [number, number][] = [[0, 0], [0.04, 0.9], [0.09, 0.15], [0.14, 1], [0.22, 0.45], [0.3, 1]];
+export const FLICKER_S = FLICKER[FLICKER.length - 1][0];
+
+export function lampFlicker(t: number): number {
+  if (t < 0) return 0;
+  if (t >= FLICKER_S) return 1;
+  for (let i = 1; i < FLICKER.length; i++) {
+    const [t1, v1] = FLICKER[i];
+    if (t <= t1) {
+      const [t0, v0] = FLICKER[i - 1];
+      return v0 + ((v1 - v0) * (t - t0)) / (t1 - t0);
+    }
+  }
+  return 1;
+}
+
+/**
+ * 模型の電球の位置（模型の単位はメートル。台の底の真ん中が原点、+Y が上、腕は +Z の向きへ伸びる）。
+ * 模型に bulb の点があれば、そちらを使う
+ */
+export interface Bulb { up: number; forward: number }
+export const DEFAULT_BULB: Bulb = { up: 0.4, forward: 0.26 };
+
+type V = { x: number; y: number; z: number };
+export interface LampPose {
+  /** 台の底の真ん中（机の上） */
+  base: V;
+  /** 腕の向き（Y まわりの回転。模型の +Z を箱庭の真ん中へ向ける） */
+  yaw: number;
+  /** 模型の 1 メートルを何ブロックにするか */
+  scale: number;
+  /** 電球（光の出どころ）と、照らす先 */
+  head: V;
+  target: V;
+  /** 光の円すいの半分の角度（ケースの床の四隅が入る） */
+  angle: number;
+}
+
+/** ケースの外の奥の角（カメラの初期位置の反対側）に置く。大きさはケースに合わせる */
+export function lampPose(b: CaseBox, bulb: Bulb = DEFAULT_BULB): LampPose {
+  const w = Math.max(b.x1 - b.x0, b.z1 - b.z0);
+  const deskY = -BOARD_THICK;
+  // 笠がケースの天井より上に来る高さ・広い箱庭でも全体に光が届く高さ
+  const scale = Math.max(((b.y1 - deskY) * 1.25) / bulb.up, (w * 0.45) / bulb.up);
+  const gap = scale * 0.12;
+  const base = { x: b.x0 - gap, y: deskY, z: b.z0 - gap };
+  const target = { x: (b.x0 + b.x1) / 2, y: 0, z: (b.z0 + b.z1) / 2 };
+  const yaw = Math.atan2(target.x - base.x, target.z - base.z);
+  const head = {
+    x: base.x + Math.sin(yaw) * bulb.forward * scale,
+    y: deskY + bulb.up * scale,
+    z: base.z + Math.cos(yaw) * bulb.forward * scale,
+  };
+  const dir = unit(sub(target, head));
+  let angle = 0;
+  for (const x of [b.x0, b.x1]) for (const z of [b.z0, b.z1]) {
+    const c = unit(sub({ x, y: 0, z }, head));
+    angle = Math.max(angle, Math.acos(Math.min(1, dir.x * c.x + dir.y * c.y + dir.z * c.z)));
+  }
+  return { base, yaw, scale, head, target, angle: Math.min(1.45, angle + 0.08) };
+}
+
+const sub = (a: V, b: V): V => ({ x: a.x - b.x, y: a.y - b.y, z: a.z - b.z });
+const unit = (a: V): V => { const l = Math.hypot(a.x, a.y, a.z) || 1; return { x: a.x / l, y: a.y / l, z: a.z / l }; };

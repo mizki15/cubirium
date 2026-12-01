@@ -3,6 +3,7 @@
  */
 import { GRAPHICS, GRAPHICS_NAMES, type GraphicsId } from '../graphics';
 import { KEY_STORAGE } from './aiPanel';
+import { LAMP_MODES, LAMP_MODE_NAMES, type LampMode } from '../lamp';
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, props: Record<string, unknown> = {}, ...kids: (Node | string)[]): HTMLElementTagNameMap[K] {
   const e = document.createElement(tag);
@@ -18,6 +19,9 @@ export interface MenuDeps {
   newGarden: () => void;
   graphics: () => GraphicsId;
   setGraphics: (g: GraphicsId) => void;
+  /** 机のデスクランプの点け消し */
+  lamp: () => LampMode;
+  setLamp: (m: LampMode) => void;
   /** タイトルの間は眺めるだけ（カメラをゆっくり回す） */
   onTitle: (shown: boolean) => void;
   /** 開発用のデバッグ画面（F3 でも切り替え） */
@@ -32,7 +36,7 @@ const HOWTO: [string, string][] = [
   ['✋ 置いた物', '道具を持たずにクリックすると選べます。動かす・回す・片付けるができます。Ctrl+Z で取り消し、Ctrl+Y でやり直し。'],
   ['✨ AI に頼む', '建物の棚の「AI に頼む」から。API キーを入れるとアプリの中で 3 案を作り、言葉で手直しもできます。キーが無くても、頼む文をコピーして ChatGPT や Claude に頼めます。'],
   ['🐇 生き物', '家を置くと住人が引っ越してきます。森・草原・水辺・灯りの多さで、来る生き物の顔ぶれが変わります。'],
-  ['🕰 時刻と季節', '左上のつまみで選びます。時間はゆっくり流れます（⏸ で止める）。'],
+  ['🕰 時刻と季節', '左上のつまみで選びます。時間はゆっくり流れます（⏸ で止める）。夜は机のデスクランプが点きます（設定で点け消しを選べます）。'],
 ];
 
 export class Menus {
@@ -99,12 +103,20 @@ export class Menus {
         this.btn(GRAPHICS_NAMES[g], () => { this.d.setGraphics(g); draw(); }, g === this.d.graphics() ? 'on' : '')));
     };
     draw();
+    const lamp = el('div', { className: 'choices' });
+    const drawLamp = () => {
+      lamp.replaceChildren(...LAMP_MODES.map((m) =>
+        this.btn(LAMP_MODE_NAMES[m], () => { this.d.setLamp(m); drawLamp(); }, m === this.d.lamp() ? 'on' : '')));
+    };
+    drawLamp();
     const key = el('input', { type: 'password', placeholder: 'sk-ant-…', value: store.getItem(KEY_STORAGE) ?? '' });
     const keyMsg = el('span', { className: 'hint' });
     this.screen(
       el('h2', {}, '設定'),
       el('h3', {}, 'グラフィック'), gfx,
       el('p', { className: 'hint' }, '重い時は「中」「低」か、トゥーンにしてください。'),
+      el('h3', {}, 'デスクランプ'), lamp,
+      el('p', { className: 'hint' }, '机の上のランプが、ガラスの外から箱庭を照らします。'),
       el('h3', {}, 'AI の API キー'),
       el('div', { className: 'keyRow' }, key, this.btn('保存', () => {
         const v = key.value.trim();

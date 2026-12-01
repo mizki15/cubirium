@@ -38,10 +38,14 @@ export class Room {
     this.desk.geometry = new RoundedBoxGeometry(w, DESK_THICK, d, 4, 1.5).translate((b.x0 + b.x1) / 2, -BOARD_THICK - DESK_THICK / 2, (b.z0 + b.z1) / 2);
   }
 
-  /** 部屋の明るさ（1 が昼。night：0 昼〜1 夜） */
-  setNight(night: number) {
+  /**
+   * 部屋の明るさ（1 が昼。night：0 昼〜1 夜）。
+   * lamp：デスクランプの明るさ（0〜1）。夜にランプを点けた時は、部屋の明かりを落としてランプだけで照らす
+   */
+  setNight(night: number, lamp = 0) {
     const k = 1 - night * 0.88;
-    this.scene.backgroundIntensity = k;
-    this.scene.environmentIntensity = 0.35 + 0.65 * k;
+    const dim = lamp * night;
+    this.scene.backgroundIntensity = k * (1 - 0.45 * dim);
+    this.scene.environmentIntensity = (0.35 + 0.65 * k) * (1 - 0.72 * dim);
   }
 }
