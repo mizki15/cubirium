@@ -30,3 +30,9 @@
 - glb を three.js の GLTFLoader で読めること（`npx gltf-validator` でエラーなし）
 - `bulb` ノードがあり、その位置が笠の中にあること
 - 三角形の数とファイルの大きさを報告する
+
+## 模型の一覧に書く
+
+読み込み側は、`public/models/models.json` の `files` に載っている模型だけを読みます（まだ無い模型を探しに行かないため）。
+模型を置いたら、`desk_lamp.glb`を `files` に足してください。例：`{ "files": ["desk_lamp.glb", "desk_mug.glb"] }`
+同じ名前のまま作り直した時は、`public/kai-sw.js` の `CACHE` の番号も 1 つ上げてください（遊ぶ人のキャッシュに古い模型が残らないように）。

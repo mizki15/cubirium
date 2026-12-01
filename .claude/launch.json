@@ -39,6 +39,20 @@
         "--strictPort"
       ],
       "port": 5175
+    },
+    {
+      "name": "kai-preview",
+      "runtimeExecutable": "npx",
+      "runtimeArgs": [
+        "vite",
+        "preview",
+        "-c",
+        "vite.kai.config.ts",
+        "--port",
+        "5176",
+        "--strictPort"
+      ],
+      "port": 5176
     }
   ]
 }

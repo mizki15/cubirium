@@ -43,6 +43,11 @@ import { LAMP_KEY, loadLampMode, type LampMode } from './lamp';
 
 const loading = new Loading(document.getElementById('loading'));
 
+// キャッシュ（本番のビルドだけ。開発中は書き換えがすぐ見えるよう使わない）。改のページ（/kai〜）だけを受け持つ
+if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+  void navigator.serviceWorker.register(`${import.meta.env.BASE_URL}kai-sw.js`, { scope: `${import.meta.env.BASE_URL}kai` }).catch(() => {});
+}
+
 async function start() {
   const app = document.getElementById('app')!;
   const ui = document.getElementById('ui')!;

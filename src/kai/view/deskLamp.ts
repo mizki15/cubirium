@@ -4,7 +4,7 @@
  * 光は場面に常に置き、消している時は強さ 0・影の描き直しを止める（光を出し入れすると材質が作り直されて引っかかる）
  */
 import * as THREE from 'three/webgpu';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { loadModel } from './models';
 import { DEFAULT_BULB, lampFlicker, lampPose, lampWanted, type Bulb, type LampMode, type LampPose } from '../lamp';
 import type { CaseBox } from './glassCase';
 
@@ -46,12 +46,9 @@ export class DeskLamp {
   }
 
   private async load() {
-    try {
-      const gltf = await new GLTFLoader().loadAsync(import.meta.env.BASE_URL + LAMP_MODEL_URL);
-      this.use(gltf.scene);
-    } catch {
-      // 模型がまだ無い時は仮の形のまま
-    }
+    // 模型の一覧（models.json）に載っていれば読む。まだ無い時は仮の形のまま
+    const root = await loadModel(LAMP_MODEL_URL.replace('models/', ''));
+    if (root) this.use(root);
   }
 
   /** 模型を差し替える（電球の位置と、光る材質 bulb を読む） */

@@ -10,3 +10,6 @@ docs/広報/素材/
 # デスクトップ版（Electron）の出力。配る exe は GitHub の Releases に置く
 dist-electron
 release
+
+# 箱庭・改のビルドの出力（vite.kai.config.ts）
+dist-kai

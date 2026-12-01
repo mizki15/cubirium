@@ -4,7 +4,7 @@
  * 模型はローポリで画像を持たず、材質の名前で propMaterials.ts の計算で描く材質に差し替える
  */
 import * as THREE from 'three/webgpu';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { loadModel } from './models';
 import { CLUTTER, clutterLayout } from '../clutter';
 import { BOARD_THICK, type CaseBox } from './glassCase';
 import { propMaterial } from './propMaterials';
@@ -140,13 +140,11 @@ export class DeskClutter {
   }
 
   private async load(id: string, holder: THREE.Group) {
-    try {
-      const gltf = await new GLTFLoader().loadAsync(`${import.meta.env.BASE_URL}models/desk_${id}.glb`);
-      applyPropMaterials(gltf.scene);
-      this.use(holder, gltf.scene);
-    } catch {
-      // 模型がまだ無い時は仮の形のまま
-    }
+    // 模型の一覧（models.json）に載っていれば読む。まだ無い時は仮の形のまま
+    const root = await loadModel(`desk_${id}.glb`);
+    if (!root) return;
+    applyPropMaterials(root);
+    this.use(holder, root);
   }
 
   private use(holder: THREE.Group, root: THREE.Object3D) {
