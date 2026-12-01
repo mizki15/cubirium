@@ -23,11 +23,13 @@ describe('ガラスのケースの大きさ', () => {
     expect(b.z1 - b.z0).toBeCloseTo(a.z1 - a.z0);
   });
 
-  it('カメラの方を向いたガラスの板は映り込みを消して透かし、横や奥の板は艶を残す', () => {
-    expect(panelFade(1)).toBeLessThan(0.1); // まっすぐこちらを向いた板
-    expect(panelFade(0)).toBe(1); // 横を向いた板
-    expect(panelFade(-1)).toBe(1); // 奥の板
-    expect(panelFade(0.35)).toBeGreaterThan(panelFade(0.6));
+  it('カメラの方を向いたガラスの板はすべて透明。奥の板だけ艶を残す', () => {
+    expect(panelFade(1)).toBe(0); // まっすぐこちらを向いた板
+    expect(panelFade(0.2)).toBe(0); // 少しでもこちらを向いていれば透明
+    expect(panelFade(-0.2)).toBe(1); // 奥の板
+    expect(panelFade(-1)).toBe(1);
+    expect(panelFade(0)).toBeGreaterThan(0); // 真横の板は、切り替わりの途中（ちらつかないよう、なめらかに）
+    expect(panelFade(0)).toBeLessThan(1);
   });
 });
 

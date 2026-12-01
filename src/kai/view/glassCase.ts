@@ -106,14 +106,19 @@ export class GlassCase {
     for (const p of this.panels) {
       const toCam = this.tmp.copy(camera.position).sub(p.center).normalize();
       p.fade.value = panelFade(p.out.dot(toCam));
+      p.mesh.visible = p.fade.value > 0.001; // 透明な板は描かない
     }
   }
 }
 
-/** 板の映り込みの強さ（facing：板の外向きと、板からカメラへの向きの内積。こちらを向くほど 1） */
+/**
+ * 板の映り込みの強さ（facing：板の外向きと、板からカメラへの向きの内積。こちらを向くほど 1）。
+ * カメラの方を向いた板（手前の側面と、上から見た時の天井）はすべて透明にし、奥の板だけ艶を残す。
+ * 真横をはさんで、なめらかに切り替える（カメラを回した時にちらつかないように）
+ */
 export function panelFade(facing: number): number {
-  const t = Math.min(1, Math.max(0, (facing - 0.1) / 0.5));
-  return 1 - 0.985 * t * t * (3 - 2 * t);
+  const t = Math.min(1, Math.max(0, (facing + 0.1) / 0.2));
+  return 1 - t * t * (3 - 2 * t);
 }
 
 /** 箱の形をつなげて 1 つにする（位置と法線だけ） */
