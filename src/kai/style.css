@@ -38,10 +38,9 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #2a241e; fon
 h1, h2, h3 { font-weight: 600; letter-spacing: 0.12em; }
 
 /* 眺める・つくる */
-/* 上の真ん中の帯（時刻と季節・モード）。中の 2 つは面を持たず、細い線で分ける */
-.topBar { position: absolute; top: 14px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; padding: 4px 6px; white-space: nowrap; }
-.topBar > .panel { background: none; backdrop-filter: none; border: 0; box-shadow: none; }
-.topBar > .modes { border-left: 1px solid var(--line); border-radius: 0; margin-left: 6px; padding: 0 0 0 6px; }
+/* 上の真ん中に並ぶ 2 つの箱（時刻と季節・モード） */
+.topBar { position: absolute; top: 14px; left: 50%; transform: translateX(-50%); display: flex; align-items: stretch; gap: 8px; white-space: nowrap; }
+.topBar > .panel { display: flex; align-items: center; padding: 4px 6px; }
 .modes { padding: 4px; }
 .modes button.iconBtn { padding: 4px 9px; }
 

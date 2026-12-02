@@ -329,7 +329,7 @@ async function start() {
   });
   // 上の真ん中：時刻と季節・眺める／つくる・UI なし・キャプチャを 1 つの帯に
   const topBar = document.createElement('div');
-  topBar.className = 'topBar panel';
+  topBar.className = 'topBar';
   topBar.append(dial.el, modes.el);
   ui.append(topBar, shelf.el, collection.el, guide.el);
   modes.set('build');
