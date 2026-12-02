@@ -1,5 +1,5 @@
 /**
- * 建てる場所を選んで AI に頼む（棚の「建物」→「📐 場所を選んで頼む」）。
+ * 建てる場所を選んで AI に頼む（コレクションの「AIと建物を作る」）。Ctrl+Z / Ctrl+Y で選んだ場所・高さを戻せる。
  * ① 場所：右ドラッグで領域を足す（長方形・楕円・塗る・消す。何回でも。離れた領域は 1 つの建物の足場になる）
  * ② 高さ：右ボタンを押したまま上下に動かす（選んだ場所の上に、高さの見本の箱が伸びる）
  * ③ 「ここに何を作りますか？」に書いて頼む → AI の窓が開き、場所の説明つきで 3 案を作る（できた案は棚に入れる）
@@ -12,14 +12,19 @@ import type { KaiScene } from '../scene';
 import { SITE_HEIGHT, brushCells, components, ellipseCells, heightFromDrag, rectCells, type Site } from '../site';
 import { Ghost } from './ghost';
 import type { ToolHandler } from './interact';
+import { icon, type IconName } from './icon';
+import { UndoStack } from './undoStack';
 
 type Shape = 'rect' | 'ellipse' | 'brush' | 'erase';
-const SHAPES: [Shape, string, string][] = [
-  ['rect', '▭ 長方形', '右ドラッグで角から角まで'],
-  ['ellipse', '◯ 楕円', '右ドラッグで囲む四角に収まる楕円'],
-  ['brush', '🖌 塗る', '右ドラッグで塗った所'],
-  ['erase', '🧽 消す', '右ドラッグで塗った所を外す'],
+const SHAPES: [Shape, IconName, string, string][] = [
+  ['rect', 'rect', '長方形', '右ドラッグで角から角まで'],
+  ['ellipse', 'ellipse', '楕円', '右ドラッグで囲む四角に収まる楕円'],
+  ['brush', 'brush', '塗る', '右ドラッグで塗った所'],
+  ['erase', 'eraser', '消す', '右ドラッグで塗った所を外す'],
 ];
+
+/** 戻せる姿：選んだマス・高さ・どの段か */
+interface Snap { cells: number[]; height: number; step: 'select' | 'height' | 'ask' }
 const EXAMPLES = ['石造りの橋', '赤い屋根のパン屋', '見晴らしの塔', '木の東屋', '鳥居のような門'];
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, props: Record<string, unknown> = {}, ...kids: (Node | string)[]): HTMLElementTagNameMap[K] {
@@ -52,6 +57,14 @@ export class SiteSelector {
   private fill: THREE.Mesh;
   private bar = el('div', { className: 'siteBar panel' });
   private drag: { y: number; h0: number } | null = null;
+  private undo = new UndoStack<Snap>();
+  /** 塗っている途中（1 回のドラッグを 1 つの取り消しにまとめる） */
+  private painting = false;
+
+  private snap(): Snap { return { cells: [...this.cells], height: this.height, step: this.step }; }
+  private restore(s: Snap) { this.cells = new Set(s.cells); this.height = s.height; this.step = s.step; this.redraw(); }
+  /** 変える前に今の姿を覚える */
+  private remember() { this.undo.record(this.snap()); }
 
   constructor(private d: SiteSelectDeps) {
     d.scene.scene.add(this.ghost.mesh);
@@ -74,13 +87,16 @@ export class SiteSelector {
       },
       place: (_t, x, z) => {
         if (this.step !== 'select') return null;
+        if ((this.shape === 'brush' || this.shape === 'erase') && !this.painting) { this.painting = true; this.remember(); }
         if (this.shape === 'brush') for (const c of land(brushCells({ x, z }, 1))) this.cells.add(c);
         else if (this.shape === 'erase') for (const c of brushCells({ x, z }, 1)) this.cells.delete(c);
         this.redraw();
         return null; // 箱庭は変えない（選ぶだけ）
       },
       strokeEnd: (_t, a, b) => {
+        this.painting = false;
         if (this.step !== 'select' || this.shape === 'brush' || this.shape === 'erase') return;
+        this.remember();
         for (const c of land(shapeCells(a, b))) this.cells.add(c);
         this.redraw();
       },
@@ -90,6 +106,7 @@ export class SiteSelector {
     el2.addEventListener('pointerdown', (e) => {
       if (!this.active || this.step !== 'height' || e.button !== 2) return;
       this.drag = { y: e.clientY, h0: this.height };
+      this.remember();
       el2.setPointerCapture?.(e.pointerId);
       e.stopImmediatePropagation();
     }, { capture: true });
@@ -100,13 +117,26 @@ export class SiteSelector {
       e.stopImmediatePropagation();
     }, { capture: true });
     window.addEventListener('pointerup', (e) => { if (this.drag && e.button === 2) { this.drag = null; e.stopImmediatePropagation(); } }, { capture: true });
+    // 選んでいる間の Ctrl+Z / Ctrl+Y は、場所選びを戻す（箱庭の取り消しには渡さない）。文字を書いている所では文字の取り消し
+    window.addEventListener('keydown', (e) => {
+      if (!this.active || !(e.ctrlKey || e.metaKey)) return;
+      const t = e.target as HTMLElement | null;
+      if (t && (t.tagName === 'TEXTAREA' || t.tagName === 'INPUT')) return;
+      const k = e.key.toLowerCase();
+      const back = k === 'z' && !e.shiftKey, fwd = k === 'y' || (k === 'z' && e.shiftKey);
+      if (!back && !fwd) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      const s = back ? this.undo.undo(this.snap()) : this.undo.redo(this.snap());
+      if (s) this.restore(s);
+    }, { capture: true });
   }
 
   /** 道具を持った・手放した */
   setActive(on: boolean) {
     if (on === this.active) return;
     this.active = on;
-    if (on) { this.step = 'select'; this.cells.clear(); this.height = SITE_HEIGHT.start; }
+    if (on) { this.step = 'select'; this.cells.clear(); this.height = SITE_HEIGHT.start; this.undo.clear(); this.painting = false; }
     this.redraw();
   }
 
@@ -141,24 +171,25 @@ export class SiteSelector {
 
   private drawBar() {
     const land = this.site.cells, n = land.length, parts = n ? components(land).length : 0;
-    const btn = (label: string, f: () => void, opts: Record<string, unknown> = {}) => el('button', { textContent: label, onclick: f, ...opts });
+    const btn = (label: string | (Node | string)[], f: () => void, opts: Record<string, unknown> = {}) => el('button', { onclick: f, ...opts }, ...(typeof label === 'string' ? [label] : label));
+    const go = (step: Snap['step']) => () => { this.remember(); this.step = step; this.redraw(); };
     const info = el('span', { className: 'hint' }, n ? `足場 ${parts} か所・${n} マス` : 'まだ選んでいません');
     if (this.step === 'select') {
       this.bar.replaceChildren(
         el('b', {}, '① 建てる場所'),
-        ...SHAPES.map(([s, label, title]) => btn(label, () => { this.shape = s; this.drawBar(); }, { className: s === this.shape ? 'on' : '', title })),
+        ...SHAPES.map(([s, ic, label, title]) => btn([icon(ic), label], () => { this.shape = s; this.drawBar(); }, { className: s === this.shape ? 'on' : '', title })),
         info,
-        btn('全部消す', () => { this.cells.clear(); this.redraw(); }, { disabled: !this.cells.size }),
-        btn('次へ：高さ ▶', () => { this.step = 'height'; this.redraw(); }, { className: 'primary', disabled: !n }),
-        el('div', { className: 'hint' }, '右ドラッグで選びます。何回でも足せます。離れた所を選ぶと、1 つの建物の足場になります（橋・門など）'),
+        btn('全部消す', () => { this.remember(); this.cells.clear(); this.redraw(); }, { disabled: !this.cells.size }),
+        btn(['次へ：高さ', icon('next', 'after')], go('height'), { className: 'primary', disabled: !n }),
+        el('div', { className: 'hint' }, '右ドラッグで選びます。何回でも足せます。離れた所を選ぶと、1 つの建物の足場になります（橋・門など）。Ctrl+Z で戻せます'),
       );
     } else if (this.step === 'height') {
       this.bar.replaceChildren(
         el('b', {}, '② 高さ'),
         el('span', { className: 'siteHeight' }, `${this.height} マス`),
         info,
-        btn('◀ 戻る', () => { this.step = 'select'; this.redraw(); }),
-        btn('次へ：何を作る？ ▶', () => { this.step = 'ask'; this.redraw(); }, { className: 'primary' }),
+        btn([icon('back'), '戻る'], go('select')),
+        btn(['次へ：何を作る？', icon('next', 'after')], go('ask'), { className: 'primary' }),
         el('div', { className: 'hint' }, '右ボタンを押したまま上下に動かすと、高さが変わります'),
       );
     } else {
@@ -173,10 +204,11 @@ export class SiteSelector {
         el('span', { className: 'hint' }, `${info.textContent}・高さ ${this.height} マス`),
         idea,
         el('div', { className: 'chips' }, ...EXAMPLES.map((t) => btn(t, () => { idea.value = t; idea.focus(); }, { className: 'small' }))),
-        btn('◀ 戻る', () => { this.step = 'height'; this.redraw(); }),
-        btn('✨ AI に頼む', send, { className: 'primary' }),
+        btn([icon('back'), '戻る'], go('height')),
+        btn([icon('ai'), 'AI に頼む'], send, { className: 'primary' }),
       );
-      idea.addEventListener('keydown', (e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) send(); });
+      // Enter で頼む（改行は Shift+Enter）。押したその時に頼む文をコピーする
+      idea.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); send(); } });
       setTimeout(() => idea.focus(), 0);
     }
   }

@@ -7,6 +7,7 @@ import type { KaiScene } from '../scene';
 import type { WorldData } from '../../world/terrain';
 import { pickColumn } from '../ui/pick';
 import type { LifeManager } from './manager';
+import { markHandled } from '../ui/handled';
 
 /** 2 回の右クリックをダブルクリックとみなす間（ミリ秒） */
 export const DOUBLE_MS = 380;
@@ -74,7 +75,7 @@ export class AnimalGrab {
     const click = Math.hypot(e.clientX - this.down.x, e.clientY - this.down.y) < 6;
     this.down = null;
     if (this.held !== null) {
-      e.stopImmediatePropagation();
+      markHandled(e); // 止めない（視点の操作が離したことを受け取れるように）
       if (click) this.drop(e);
       return;
     }
@@ -84,7 +85,7 @@ export class AnimalGrab {
     const now = { id, t: performance.now() };
     if (isDouble(this.last, now)) {
       this.last = null;
-      e.stopImmediatePropagation(); // 2 回目のクリックは、道具やメニューに渡さない
+      markHandled(e); // 2 回目のクリックは、道具やメニューに使わせない（止めはしない）
       this.held = id;
       this.d.life.pickUp(id);
       this.onMove(e);

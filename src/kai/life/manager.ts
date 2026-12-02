@@ -147,7 +147,7 @@ export class LifeManager {
   private addAnimal(r: ResidentState) {
     const a = makeResident(this.world!, r.species, r.x, r.z, r.id, r.name);
     a.object.userData.kaiResident = r.id;
-    a.object.userData.kaiLabel = () => `${SPECIES[r.species].icon} ${SPECIES[r.species].name}の${r.name}（${ACTIVITY_NAMES[a.activity]}）`;
+    a.object.userData.kaiLabel = () => `${SPECIES[r.species].name}の${r.name}（${ACTIVITY_NAMES[a.activity]}）`;
     this.animals.set(r.id, a);
     this.d.group.add(a.object);
   }
@@ -208,7 +208,11 @@ export class LifeManager {
     }
     const stay = (2 + Math.random() * 4) * 60_000;
     const v = new Visitor(def, w, home, performance.now() + stay, place);
-    v.object.userData.kaiLabel = () => `${def.icon} ${def.name}`;
+    // 訪問者にも名前を付ける（住人・ほかの訪問者と重ならない名前から）
+    const used = new Set([...this.d.history.current.residents.map((r) => r.name), ...this.visitors.map((x) => x.object.userData.kaiName as string)]);
+    const name = pickName(NAMES, used);
+    v.object.userData.kaiName = name;
+    v.object.userData.kaiLabel = () => `${def.name}の${name}（訪れている）`;
     this.visitors.push(v);
     this.d.group.add(v.object);
     if (def.id === 'firefly') this.d.fireflies.setPresent(true);

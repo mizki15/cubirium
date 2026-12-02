@@ -5,6 +5,8 @@
  *   三分割の線、大きさ（等倍・2 倍）を選んで「撮る」（Space）。PNG で保存する。Esc で戻る
  * どちらの間もカメラは今まで通り動かせる
  */
+import { icon } from './icon';
+
 export const ASPECTS: { name: string; ratio: number | null }[] = [
   { name: '画面', ratio: null },
   { name: '16:9', ratio: 16 / 9 },
@@ -128,7 +130,7 @@ export class Photo {
       group(...ASPECTS.map((a, i) => btn(a.name, i === this.aspect, () => { this.aspect = i; this.renderBar(); this.layoutFrame(); }))),
       group(btn('三分割の線', this.grid, () => { this.grid = !this.grid; this.renderBar(); this.layoutFrame(); }, '写真には写りません')),
       group(btn('等倍', !this.big, () => { this.big = false; this.renderBar(); }), btn('2 倍', this.big, () => { this.big = true; this.renderBar(); }, '細かいところまで大きく撮ります')),
-      btn('📷 撮る', false, () => void this.shoot(), 'Space'),
+      (() => { const x = btn('撮る', false, () => void this.shoot(), 'Space'); x.prepend(icon('camera')); return x; })(),
       btn('戻る', false, () => this.exit(), 'Esc'),
     );
     b.lastElementChild!.previousElementSibling!.classList.add('primary');

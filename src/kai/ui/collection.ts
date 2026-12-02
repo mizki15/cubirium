@@ -1,10 +1,11 @@
 /**
  * 建物のコレクション（つくるモードの時、画面の左）。棚の建物を大きな見本の絵で並べ、名前はその下に小さく出す。
- * 押すとその建物を置く道具になる。上には「場所を選んで頼む」「AI に頼む」
+ * 押すとその建物を置く道具になる。上には「AIと建物を作る」（場所を選んでから頼む）、その下に小さく「設計のみ」（場所なしで頼む文を作る）
  */
 import type { ShelfStore } from '../shelfStore';
 import type { Tool } from './shelf';
 import { thumbFor } from './aiPanel';
+import { icon } from './icon';
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, props: Record<string, unknown> = {}, ...kids: (Node | string)[]): HTMLElementTagNameMap[K] {
   const e = document.createElement(tag);
@@ -47,10 +48,10 @@ export class Collection {
     this.el.replaceChildren(
       el('h2', {}, '建物'),
       el('div', { className: 'ask' },
-        el('button', { textContent: '場所を選んで頼む', title: '建てる場所と高さを選んでから、何を作るかを AI に頼みます', onclick: () => this.d.askSite(), className: cur?.kind === 'site' ? 'on' : '' }),
-        el('button', { textContent: 'AI に頼む', onclick: () => this.d.askAi() })),
+        el('button', { className: cur?.kind === 'site' ? 'make on' : 'make', title: '建てる場所と高さを選んでから、何を作るかを AI に頼みます', onclick: () => this.d.askSite() }, icon('ai'), 'AIと建物を作る'),
+        el('button', { className: 'only', title: '場所を選ばずに、建物の設計だけを AI に頼みます', onclick: () => this.d.askAi() }, '設計のみ')),
       el('div', { className: 'grid' }, ...items),
-      ...(items.length ? [] : [el('p', { className: 'hint' }, 'まだ建物がありません。AI に頼んで作りましょう')]),
+      ...(items.length ? [] : [el('p', { className: 'hint' }, 'まだ建物がありません。「AIと建物を作る」から作りましょう')]),
     );
   }
 }

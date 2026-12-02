@@ -9,12 +9,17 @@ import { ALL_PLOTS, FRAME, PLOT, PLOTS_PER_SIDE, START_PLOT, boundsOf, isOpen, o
 import type { WorldData } from '../world/terrain';
 import type { BuildRequest, BuildResult } from './terrain/worker';
 import { History, newGarden, type GardenState } from './state';
-import { loadGarden, saveGarden } from './save';
+import { loadGarden, saveGarden, saveShelf } from './save';
+import { cubiriumFileName, mergeShelf, parseCubirium, toCubirium } from './cubiriumFile';
 import { U } from '../render/materials';
 import { advance } from './clock';
 import { applyLook } from './look';
 import { Shelf, hint } from './ui/shelf';
 import { ClockDial } from './ui/clockDial';
+import { ControlsGuide } from './ui/controlsGuide';
+import { Effects } from '../render/effects';
+import { fxScaleFor, gardenFx, scaleBurst } from './gardenFx';
+import { footprintOf } from './buildings';
 import { Ghost } from './ui/ghost';
 import { Interact } from './ui/interact';
 import { createModeSwitch } from './ui/modes';
@@ -133,8 +138,24 @@ async function start() {
   };
   // 変更から 1 秒まとめて保存する
   let saveTimer = 0;
+  // 建てた・片付けた・伐採した時などの粒（今の版のエフェクト。docs/エフェクト一覧.md）
+  const effects = new Effects(`${import.meta.env.BASE_URL}fx/atlas.png`);
+  effects.fx.half = FRAME / 2;
+  s.scene.add(effects.fx.object);
+  {
+    // 遠くから眺める箱庭に合わせて、粒を大きくする（今の版の Effects はそのまま使う）
+    const burst = effects.fx.burst.bind(effects.fx);
+    effects.fx.burst = (b) => burst(scaleBurst(b, fxScaleFor(s.camera.position.distanceTo(s.controls.target))));
+  }
+  let fxPrev = history.current;
   const changed = () => {
     const g = history.current;
+    const w = world;
+    for (const e of gardenFx(fxPrev, g, {
+      top: (x, z) => (w && x >= 0 && z >= 0 && x < w.size && z < w.size ? w.heights[x + z * w.size] : 0),
+      buildingCols: (b) => { const d = shelfStore.design(b.designId); return d ? footprintOf(d, b.x, b.z, b.rot) : []; },
+    })) effects.play(e);
+    fxPrev = g;
     // 地形が変わらない変更は、すぐ見た目に反映する（変わる時は作り直しの返事で）
     if (!rebuild(g)) for (const f of onGarden) f(g);
     clearTimeout(saveTimer);
@@ -165,7 +186,11 @@ async function start() {
   const lamp = new DeskLamp();
   // 右ボタンでつかんで机の上を動かせる（置いた所は覚えておく。いつも箱庭を向く）
   lamp.moveTo(loadLampAt(localStorage));
-  setupLampDrag(s, lamp, localStorage, () => !menus.open);
+  setupLampDrag(s, lamp, localStorage, () => !menus.open, () => {
+    // 今点いていれば消す、消えていれば点ける（設定の「自動」は、設定の画面で戻せる）
+    lampMode = lampMode === 'on' ? 'off' : lampMode === 'off' ? 'on' : lamp.level > 0.05 ? 'off' : 'on';
+    localStorage.setItem(LAMP_KEY, lampMode);
+  });
   s.scene.add(lamp.group);
   let lampMode: LampMode = loadLampMode(localStorage);
   // 机の上の小物（ケースのまわりに乱雑に。大きさはランプと同じ縮尺）
@@ -262,7 +287,7 @@ async function start() {
       if (t?.kind === 'building' && t.designId === id) shelf.setTool(null);
     },
     askSite: () => shelf.setTool({ kind: 'site' }),
-    askAi: () => aiPanel.open(),
+    askAi: () => aiPanel.openDesignOnly(),
   });
   // 土地を広げる「＋」（机の上。クリックでその区画を開く）
   const landPlus = new LandPlus(s.camera, s.renderer.domElement, (p) => { history.push({ ...history.current, plots: history.current.plots | (1 << p) }); changed(); });
@@ -271,9 +296,10 @@ async function start() {
   // 道具を持った・手放した時：場所を選ぶ画面の出し入れと、コレクションの選んだ印（Interact の onTool の後に）
   const interactOnTool = shelf.onTool;
   shelf.onTool = (t) => { interactOnTool(t); siteSel.setActive(t?.kind === 'site'); collection.render(); };
-  const modes = createModeSwitch((m) => { interact.setMode(m); shelf.el.hidden = m !== 'build'; collection.el.hidden = m !== 'build'; landPlus.setVisible(m === 'build'); }, [
-    { label: '⛶', title: 'UI なしで眺める（H）', onclick: () => photo.bare() },
-    { label: '📷', title: 'キャプチャ（P）', onclick: () => photo.capture() },
+  const guide = new ControlsGuide();
+  const modes = createModeSwitch((m) => { interact.setMode(m); guide.set(m); document.body.classList.toggle('building', m === 'build'); shelf.el.hidden = m !== 'build'; collection.el.hidden = m !== 'build'; landPlus.setVisible(m === 'build'); }, [
+    { icon: 'fullscreen', title: 'UI なしで眺める（H）', onclick: () => photo.bare() },
+    { icon: 'camera', title: 'キャプチャ（P）', onclick: () => photo.capture() },
   ]);
   // UI なしモードとキャプチャモード（入る時は眺めるモードにし、出る時に戻す）
   let modeBeforePhoto: 'view' | 'build' = 'view';
@@ -287,7 +313,7 @@ async function start() {
     onEnter: () => { modeBeforePhoto = modes.mode; modes.set('view'); },
     onExit: () => modes.set(modeBeforePhoto),
   });
-  ui.append(modes.el, shelf.el, collection.el, dial.el);
+  ui.append(modes.el, shelf.el, collection.el, dial.el, guide.el);
   modes.set('view');
 
   // 生き物にカーソルを合わせると、名前と一言
@@ -341,6 +367,25 @@ async function start() {
       saveGarden(newGarden(Math.floor(Math.random() * 2 ** 31)));
       sessionStorage.setItem('kai:skipTitle', '1');
       location.reload();
+    },
+    exportFile: () => {
+      saveGarden(history.current);
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([toCubirium(history.current, shelfStore.items)], { type: 'application/json' }));
+      a.download = cubiriumFileName();
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    },
+    readFile: (text) => {
+      const r = parseCubirium(text);
+      if (!r) return null;
+      return () => {
+        clearTimeout(saveTimer);
+        saveGarden(r.garden);
+        saveShelf(mergeShelf(shelfStore.items, r.shelf));
+        sessionStorage.setItem('kai:skipTitle', '1');
+        location.reload();
+      };
     },
     graphics: () => graphics,
     setGraphics: applyGraphics,
@@ -401,7 +446,7 @@ async function start() {
   else menus.showTitle();
 
   // 開発用：コンソールから状態を見る・変える
-  Object.assign(window as unknown as Record<string, unknown>, { __kai: { history, changed, interact, shelfStore, life, menus, applyGraphics, lamp, aiPanel, glass, scene: s, get world() { return world; } } });
+  Object.assign(window as unknown as Record<string, unknown>, { __kai: { history, changed, interact, shelfStore, life, menus, applyGraphics, lamp, aiPanel, glass, effects, scene: s, get world() { return world; } } });
 
   const timer = new THREE.Timer();
   let timeSaveT = 0, dialT = 0;
@@ -443,6 +488,8 @@ async function start() {
     buildingView.update(Date.now());
     buildingPreview.tick(dt);
     grab.update(dt);
+    effects.season = history.current.time.season;
+    effects.update(dt);
     const t = history.current.time;
     life.update(dt, t.hour, t.season);
     // ホタル：夜・春〜秋（夏が一番多い）

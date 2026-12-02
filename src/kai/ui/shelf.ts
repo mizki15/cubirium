@@ -8,6 +8,7 @@ import type { ShapeKind, ShapeSize } from '../terrain/shapes';
 import type { PlantKind } from '../state';
 import type { PathWidth } from '../paths';
 import { PATHS, type PathKind } from '../../game/paths';
+import { icon, type IconName } from './icon';
 
 export type Tool =
   | { kind: 'shape'; shape: ShapeKind; size: ShapeSize }
@@ -26,7 +27,7 @@ export type ShelfTab = 'shape' | 'plant' | 'path';
 const TAB_NAMES: Record<ShelfTab, string> = { shape: '地形', plant: '木と花', path: '道' };
 const SIZE_NAMES: Record<ShapeSize, string> = { s: '小', m: '中', l: '大' };
 export const PLANT_NAMES: Record<PlantKind, string> = { broadleaf: '広葉樹', conifer: '針葉樹', flower: '花' };
-const PATH_ICON: Record<PathKind, string> = { dirt: '🟫', gravel: '⚪', cobble: '🪨', plank: '🪵', brick: '🧱' };
+const PATH_ICON: Record<PathKind, IconName> = { dirt: 'path-dirt', gravel: 'path-gravel', cobble: 'path-cobble', plank: 'path-plank', brick: 'path-brick' };
 
 export class Shelf {
   readonly el = document.createElement('div');
@@ -53,6 +54,13 @@ export class Shelf {
   }
 
   showTab(t: ShelfTab) { this.tab = t; this.render(); }
+
+  /** アイコンつきのボタン */
+  private ibtn(ic: IconName, label: string, active: boolean, onclick: () => void, title = '') {
+    const b = this.btn(label, active, onclick, title);
+    b.prepend(icon(ic));
+    return b;
+  }
 
   private btn(label: string, active: boolean, onclick: () => void, title = '', cls = '') {
     const b = document.createElement('button');
@@ -102,38 +110,38 @@ export class Shelf {
       body.append(this.modeSwitch('shape', '1 ブロックずつ'));
       if (this.bulk.shape) {
         body.append(
-          this.btn('⛰ 丘', is('shape') && t?.kind === 'shape' && t.shape === 'hill', () => this.setTool({ kind: 'shape', shape: 'hill', size: this.size }), '右クリックで置く。なぞると連なる'),
-          this.btn('💧 水場', is('water'), () => this.setTool({ kind: 'water', size: this.size }), 'なぞった所が水になる（小川も池も）'),
-          this.btn('🟫 整地', is('level'), () => this.setTool({ kind: 'level' }), '押し始めた所の高さに、なぞった地面をそろえる'),
+          this.ibtn('hill', '丘', is('shape') && t?.kind === 'shape' && t.shape === 'hill', () => this.setTool({ kind: 'shape', shape: 'hill', size: this.size }), '右クリックで置く。なぞると連なる'),
+          this.ibtn('water', '水場', is('water'), () => this.setTool({ kind: 'water', size: this.size }), 'なぞった所が水になる（小川も池も）'),
+          this.ibtn('level', '整地', is('level'), () => this.setTool({ kind: 'level' }), '押し始めた所の高さに、なぞった地面をそろえる'),
           this.sizes(),
           hint(is('water') ? '右ドラッグでなぞった所が水場になります' : is('level') ? '右ドラッグでならします（木と花は消えます）' : '右クリックで置きます。なぞると続けて置けます'),
         );
       } else {
         body.append(
-          this.btn('⬆ 盛る', is('block') && t?.kind === 'block' && t.op === 'up', () => this.setTool({ kind: 'block', op: 'up' })),
-          this.btn('⬇ 掘る', is('block') && t?.kind === 'block' && t.op === 'down', () => this.setTool({ kind: 'block', op: 'down' })),
+          this.ibtn('raise', '盛る', is('block') && t?.kind === 'block' && t.op === 'up', () => this.setTool({ kind: 'block', op: 'up' })),
+          this.ibtn('dig', '掘る', is('block') && t?.kind === 'block' && t.op === 'down', () => this.setTool({ kind: 'block', op: 'down' })),
           hint('右クリック（なぞると通った列）を 1 段ずつ。水面より下まで掘ると水になります'),
         );
       }
     } else if (this.tab === 'plant') {
       body.append(this.modeSwitch('plant', 'ひとつずつ'));
       const kinds = Object.keys(PLANT_NAMES) as PlantKind[];
-      const icon: Record<PlantKind, string> = { broadleaf: '🌳', conifer: '🌲', flower: '🌷' };
+      const PLANT_ICON: Record<PlantKind, IconName> = { broadleaf: 'broadleaf', conifer: 'conifer', flower: 'flower' };
       if (this.bulk.plant) {
         body.append(
-          ...kinds.map((k) => this.btn(`${icon[k]} ${PLANT_NAMES[k]}`, is('plant') && t?.kind === 'plant' && t.plant === k, () => this.setTool({ kind: 'plant', plant: k }))),
-          this.btn('🪓 伐採', is('clear'), () => this.setTool({ kind: 'clear' }), 'なぞった所の木と花を消す'),
+          ...kinds.map((k) => this.ibtn(PLANT_ICON[k], PLANT_NAMES[k], is('plant') && t?.kind === 'plant' && t.plant === k, () => this.setTool({ kind: 'plant', plant: k }))),
+          this.ibtn('axe', '伐採', is('clear'), () => this.setTool({ kind: 'clear' }), 'なぞった所の木と花を消す'),
           hint(is('clear') ? '右ドラッグで木と花を消します' : '右ドラッグでまとめて植えます'),
         );
       } else {
         body.append(
-          ...kinds.map((k) => this.btn(`${icon[k]} ${PLANT_NAMES[k]}`, is('plantOne') && t?.kind === 'plantOne' && t.plant === k, () => this.setTool({ kind: 'plantOne', plant: k }))),
-          this.btn('🪓 伐採', is('clear'), () => this.setTool({ kind: 'clear', one: true }), 'その 1 本を消す'),
+          ...kinds.map((k) => this.ibtn(PLANT_ICON[k], PLANT_NAMES[k], is('plantOne') && t?.kind === 'plantOne' && t.plant === k, () => this.setTool({ kind: 'plantOne', plant: k }))),
+          this.ibtn('axe', '伐採', is('clear'), () => this.setTool({ kind: 'clear', one: true }), 'その 1 本を消す'),
           hint('右クリックで 1 本ずつ。なぞると通った所に 1 本ずつ'),
         );
       }
     } else {
-      body.append(...PATHS.map((p) => this.btn(`${PATH_ICON[p.id]} ${p.name}`, is('path') && t?.kind === 'path' && t.type === p.id, () => { this.pathType = p.id; this.setTool({ kind: 'path', width: this.pathWidth, type: p.id }); }, p.help.replace(/（.*）/, ''))));
+      body.append(...PATHS.map((p) => this.ibtn(PATH_ICON[p.id], p.name, is('path') && t?.kind === 'path' && t.type === p.id, () => { this.pathType = p.id; this.setTool({ kind: 'path', width: this.pathWidth, type: p.id }); }, p.help.replace(/（.*）/, ''))));
       const widths = document.createElement('span');
       widths.className = 'sizes';
       for (const [wd, name] of [[1, '細'], [2, '中'], [3, '太']] as [PathWidth, string][]) {

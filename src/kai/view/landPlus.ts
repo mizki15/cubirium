@@ -38,9 +38,8 @@ export class LandPlus {
 
   constructor(private camera: THREE.Camera, private dom: HTMLElement, private onOpen: (plot: number) => void) {
     this.group.name = 'landPlus';
-    // 「＋」：横の棒 2 本を十字に重ねた立体
-    const a = new THREE.BoxGeometry(ARM, THICK, WIDE), b = new THREE.BoxGeometry(WIDE, THICK, ARM);
-    this.geo = mergeTwo(a, b);
+    // 「＋」：十字の輪郭を押し出した 1 つの立体（棒を 2 本重ねると、重なった所が透けて二重に見えた）。角は少し面取り
+    this.geo = plusGeometry();
     const pick = (e: PointerEvent) => {
       const r = dom.getBoundingClientRect();
       this.ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
@@ -131,19 +130,19 @@ export class LandPlus {
   }
 }
 
-/** 箱の形を 2 つつなげる */
-function mergeTwo(a: THREE.BufferGeometry, b: THREE.BufferGeometry): THREE.BufferGeometry {
-  const pos: number[] = [], nor: number[] = [], idx: number[] = [];
-  for (const g of [a, b]) {
-    const base = pos.length / 3;
-    pos.push(...(g.getAttribute('position').array as Float32Array));
-    nor.push(...(g.getAttribute('normal').array as Float32Array));
-    for (const i of g.getIndex()!.array as Uint16Array) idx.push(base + i);
-    g.dispose();
-  }
-  const out = new THREE.BufferGeometry();
-  out.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  out.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
-  out.setIndex(idx);
-  return out;
+
+/** 十字の輪郭（腕の長さ ARM・幅 WIDE）を厚さ THICK に押し出した立体。中心が原点、厚みは Y */
+export function plusGeometry(): THREE.BufferGeometry {
+  const a = ARM / 2, w = WIDE / 2, bevel = 0.3;
+  const sh = new THREE.Shape();
+  const pts: [number, number][] = [[-w, -a], [w, -a], [w, -w], [a, -w], [a, w], [w, w], [w, a], [-w, a], [-w, w], [-a, w], [-a, -w], [-w, -w]];
+  sh.moveTo(...pts[0]);
+  for (const p of pts.slice(1)) sh.lineTo(...p);
+  sh.closePath();
+  const g = new THREE.ExtrudeGeometry(sh, { depth: THICK - 2 * bevel, bevelEnabled: true, bevelThickness: bevel, bevelSize: bevel, bevelSegments: 2, curveSegments: 1 });
+  g.rotateX(-Math.PI / 2);
+  g.computeBoundingBox();
+  const bb = g.boundingBox!;
+  g.translate(0, -(bb.min.y + bb.max.y) / 2, 0);
+  return g;
 }

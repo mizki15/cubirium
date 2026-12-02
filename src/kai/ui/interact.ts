@@ -11,8 +11,10 @@ import type { WorldData } from '../../world/terrain';
 import type { GardenState, History } from '../state';
 import type { KaiScene } from '../scene';
 import { pickColumn } from './pick';
+import { isHandled } from './handled';
 import type { Ghost } from './ghost';
 import type { Shelf, Tool } from './shelf';
+import { icon } from './icon';
 
 export type ObjKind = 'building' | 'plant' | 'path' | 'shape';
 export interface Selected { kind: ObjKind; id: string }
@@ -87,8 +89,8 @@ export class Interact {
     window.addEventListener('keydown', (e) => this.onKey(e));
     this.bar.className = 'actions panel';
     this.bar.hidden = true;
-    const b = (label: string, f: () => void) => { const x = document.createElement('button'); x.textContent = label; x.onclick = f; return x; };
-    this.bar.append(b('✋ 動かす・回す', () => { this.moving = true; this.moveRot = 0; this.bar.hidden = true; this.refreshGhost(); }), b('🗑 片付ける', () => this.removeSelected()));
+    const b = (label: string, f: () => void) => { const x = document.createElement('button'); x.append(icon(label === '片付ける' ? 'trash' : 'move'), label); x.onclick = f; return x; };
+    this.bar.append(b('動かす・回す', () => { this.moving = true; this.moveRot = 0; this.bar.hidden = true; this.refreshGhost(); }), b('片付ける', () => this.removeSelected()));
     this.why.className = 'why panel';
     this.why.hidden = true;
     d.uiRoot.append(this.bar, this.why);
@@ -142,6 +144,7 @@ export class Interact {
   }
 
   private onUp(e: PointerEvent) {
+    if (isHandled(e)) { this.down = null; if (this.stroke) this.endStroke(); this.start = null; return; }
     if (!this.down || e.button !== this.down.button) return;
     const click = Math.hypot(e.clientX - this.down.x, e.clientY - this.down.y) < 6;
     const button = this.down.button;

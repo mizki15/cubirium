@@ -2,6 +2,8 @@
  * 置く前に確かめる帯（画面の下）：「〜を置きます」と、置けない時はその理由、「ここに置く」「やめる」。
  * 半透明の見本（view/buildingPreview.ts）を見ながら答える。Esc は「やめる」
  */
+import { icon } from './icon';
+
 export class ConfirmPlace {
   readonly el = document.createElement('div');
   private done: ((ok: boolean) => void) | null = null;
@@ -21,7 +23,7 @@ export class ConfirmPlace {
     msg.textContent = why ? `${text}が、置けません：${why}` : `${text}。半透明の姿で確かめてください`;
     if (why) msg.className = 'bad';
     const yes = document.createElement('button');
-    yes.textContent = '📐 ここに置く';
+    yes.append(icon('site'), 'ここに置く');
     yes.className = 'primary';
     yes.disabled = !!why;
     yes.onclick = () => this.answer(true);
