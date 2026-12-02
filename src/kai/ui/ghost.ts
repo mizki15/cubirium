@@ -1,12 +1,12 @@
 /**
  * 見本（置く前・選んだ物の範囲）：列ごとに地面の上へ薄い板を並べて見せる。
- * 置ける＝緑、置けない＝赤、選んでいる＝黄
+ * 置ける＝緑、置けない＝赤、選んでいる＝黄、建てる場所（AI に頼む）＝青
  */
 import * as THREE from 'three/webgpu';
 import { FRAME } from '../../world/plots';
 
-export type GhostColor = 'ok' | 'bad' | 'selected';
-const COLORS: Record<GhostColor, number> = { ok: 0x7ee08a, bad: 0xff6b5e, selected: 0xffd84a };
+export type GhostColor = 'ok' | 'bad' | 'selected' | 'site';
+const COLORS: Record<GhostColor, number> = { ok: 0x7ee08a, bad: 0xff6b5e, selected: 0xffd84a, site: 0x6fb7ff };
 const MAX = 4096;
 /** 地面からの浮かせ方。地形の描き方は面のふちを丸く盛るので、低いと地面に埋もれて見えない */
 export const GHOST_LIFT = 0.3;

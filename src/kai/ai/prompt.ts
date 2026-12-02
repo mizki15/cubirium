@@ -57,9 +57,9 @@ const BLOCK_EXAMPLE = `{
 }`;
 
 /**
- * AI に渡す説明文。block：マイブロック（v0.20.6。1 × 1 × 1 の中に収まる小さな物。立方体を埋める必要は無い）
+ * AI に渡す説明文。site：建てる場所の説明（site.ts の sitePrompt。あれば大きさの目安の代わりに場所に合わせる）。block：マイブロック（v0.20.6。1 × 1 × 1 の中に収まる小さな物。立方体を埋める必要は無い）
  */
-export function kaiPrompt(idea: string): string {
+export function kaiPrompt(idea: string, site?: string): string {
   const opts = { block: false };
   const U = UNITS_PER_VOXEL;
   const block = !!opts.block;
@@ -83,13 +83,14 @@ ${block
 * It does NOT have to fill the block. Model the real shape of the thing (a table has legs with empty space between them, a pot is round-ish and smaller than the block, a lantern is small). Do not just make a full cube unless the thing really is a cube (like a crate or a hay bale)
 * Use proportions that look right at this small size; tiny details thinner than 1 unit will not be visible`
     : `* Size: including any rotation, width and depth within ${L.widthUnits} units (${L.widthUnits / U} blocks), height within ${L.heightUnits} units (${L.heightUnits / U} blocks)
-* Scale: make it generous, about 2-3 times the size of the small hut in the example. A house is usually 6-12 blocks wide and deep and 5-10 blocks tall; a tower or a large hall can be bigger. Put enough detail (windows, doors, beams, steps, chimneys) so it does not look empty at this size
+${site ? '* Scale: fit the building site described below (its footprint, footings and height decide the size)' : `* Scale: make it generous, about 2-3 times the size of the small hut in the example. A house is usually 6-12 blocks wide and deep and 5-10 blocks tall; a tower or a large hall can be bigger. Put enough detail (windows, doors, beams, steps, chimneys) so it does not look empty at this size`}
 * Bridges and decks: animals can walk on low flat parts whose top is at most ${2.5 * U} units (2.5 blocks) above the bottom, so keep a bridge's walking floor that low (a gentle arch is fine) and put railings along the sides. It can span water as long as both ends rest on land`}
 * Counts: at most ${L.cubes} cubes, ${L.bones} groups, and ${L.depth} levels of nesting. The whole JSON must be within ${L.fileBytes / 1024} KB
 * Materials and colors: decided by the group name, "<material>_<rrggbb>" or "<material>_<rrggbb>_<anything>" (e.g. wood_8a5a3c_door, stone_6f7780_base). <rrggbb> is any color as 6 lowercase hex digits. A group without a material name uses its parent group's material and color
 * Materials (choose the one the part is made of; the color can be anything):
 ${mats}
-* Windows: add "_glass" to the name (e.g. mineral_bfd8e0_glass). Windows glow at night${block ? `
+${site ? `${site}
+` : ''}* Windows: add "_glass" to the name (e.g. mineral_bfd8e0_glass). Windows glow at night${block ? `
 * The materials also decide what the player gets when the block is dug up (by visible surface area), so choose them to match what the object is made of` : ''}
 
 ## Example (${block ? 'small table' : 'small hut'})

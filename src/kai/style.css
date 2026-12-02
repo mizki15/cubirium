@@ -66,3 +66,15 @@ body.title #ui > :not(.menus) { display: none !important; }
 body.title .debug { display: none; }
 .menuBox label.check { display: block; margin: 4px 0; font-size: 14px; }
 .why { position: fixed; pointer-events: none; font-size: 13px; padding: 4px 10px; color: #8a2b20; background: rgba(255, 246, 244, 0.94); z-index: 6; white-space: nowrap; }
+/* 建てる場所を選んで AI に頼む（ui/siteSelect.ts） */
+.siteBar { position: absolute; top: 12px; left: 50%; transform: translateX(-50%); width: min(680px, calc(100vw - 440px)); min-width: 320px; display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding: 10px 12px; z-index: 4; }
+.siteBar[hidden] { display: none; }
+.siteBar > b { margin-right: 6px; }
+.siteBar > .hint { flex-basis: 100%; }
+.siteBar textarea { flex-basis: 100%; box-sizing: border-box; font: inherit; font-size: 14px; border: 1px solid #cfd9e2; border-radius: 8px; padding: 6px 8px; }
+.siteBar .chips { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: 2px; }
+.siteBar .siteHeight { font-size: 20px; font-weight: 700; margin: 0 8px; color: #2f6fa8; }
+.aiCard .fit { font-size: 12px; margin: 2px 0; }
+.aiCard .fit.ok { color: #2e7d32; }
+.aiCard .fit.bad { color: #b0601a; }
+.aiPanel .siteNote { background: #eaf4fd; border-radius: 8px; padding: 6px 8px; }

@@ -11,6 +11,7 @@ export type Tool =
   | { kind: 'path'; width: PathWidth }
   | { kind: 'level' }
   | { kind: 'clear' }
+  | { kind: 'site' }
   | { kind: 'building'; designId: string };
 
 export type ShelfTab = 'building' | 'shape' | 'plant' | 'path' | 'land';

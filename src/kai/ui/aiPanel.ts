@@ -4,6 +4,7 @@
  */
 import { buildFixPrompt } from '../../build/aiPrompt';
 import { kaiPrompt } from '../ai/prompt';
+import { components, siteFit, type Site } from '../site';
 import { KAI_LIMITS } from '../buildShape';
 import { buildBuildingMesh } from '../../build/geoMesh';
 import { parseBuilding, type BuildingDesign } from '../../build/geoParse';
@@ -28,21 +29,47 @@ export class AiPanel {
   /** 選んだ建物を置く（窓を閉じて、建物の道具にする） */
   onPlace: (designId: string) => void = () => {};
 
+  /** 選んだ場所に合わせて作る時の場所（説明文と、選んだ列）。ふつうに開いた時は null */
+  private site: { text: string; site: Site } | null = null;
+  private pendingIdea = '';
+
   constructor(private shelf: ShelfStore, private store: Storage = localStorage) {
     this.root.hidden = true;
   }
 
-  open() { this.root.hidden = false; this.render(); }
+  open() { this.site = null; this.pendingIdea = ''; this.root.hidden = false; this.render(); }
+
+  /** 選んだ場所に合わせて作る：場所の説明つきで開き、キーがあればすぐ 3 案を作り始める（できた案は棚に入れる） */
+  openForSite(text: string, site: Site, idea: string) {
+    this.site = { text, site };
+    this.pendingIdea = idea;
+    this.root.hidden = false;
+    this.render();
+  }
   close() { this.root.hidden = true; }
 
   private get key() { return this.store.getItem(KEY_STORAGE) ?? ''; }
 
   private render() {
     this.root.replaceChildren(
-      el('div', { className: 'aiHead' }, el('b', {}, '✨ AI に建物を頼む'), el('button', { textContent: '✕', className: 'small', onclick: () => this.close() })),
+      el('div', { className: 'aiHead' }, el('b', {}, this.site ? '✨ 選んだ場所に合わせて AI に頼む' : '✨ AI に建物を頼む'), el('button', { textContent: '✕', className: 'small', onclick: () => this.close() })),
+      ...(this.site ? [el('p', { className: 'hint siteNote' }, `📐 ${this.siteSummary()}に合わせて作ります。できた案は棚に入れます`)] : []),
       this.key ? this.inApp() : this.copyPaste(),
       this.keyBox(),
     );
+  }
+
+  private siteSummary() {
+    const s = this.site!.site, n = components(s.cells).length;
+    return `足場 ${n} か所・${s.cells.length} マス・高さ ${s.height} マス`;
+  }
+
+  /** 選んだ場所に合っているかの印 */
+  private fitBadge(d: BuildingDesign): HTMLElement | null {
+    if (!this.site) return null;
+    const f = siteFit(d, this.site.site);
+    const why = [f.footOutside ? `足が ${f.footOutside} マス、選んだ所の外に着いています` : '', f.outlineOutside ? `${f.outlineOutside} マス、場所からはみ出しています` : '', f.tooTall ? '高さを超えています' : ''].filter(Boolean).join('・');
+    return el('div', { className: f.ok ? 'fit ok' : 'fit bad' }, f.ok ? '✓ 選んだ場所にぴったり' : `△ ${why}（言葉で直せます）`);
   }
 
   /** API キーの欄 */
@@ -62,7 +89,7 @@ export class AiPanel {
 
   /** アプリの中で：言葉 → 3 案 → 選ぶ。選んだ案は言葉で手直しできる */
   private inApp() {
-    const idea = el('textarea', { rows: 2, placeholder: '作ってほしいもの（例：赤い屋根の小さなパン屋）' });
+    const idea = el('textarea', { rows: 2, placeholder: '作ってほしいもの（例：赤い屋根の小さなパン屋）', value: this.pendingIdea });
     const status = el('p', { className: 'hint' });
     const results = el('div', { className: 'aiResults' });
     const go = el('button', { textContent: '3 案つくる', className: 'primary' });
@@ -71,10 +98,12 @@ export class AiPanel {
       go.disabled = true;
       status.textContent = '作っています…（1 分ほどかかることがあります）';
       results.replaceChildren(...[0, 1, 2].map(() => el('div', { className: 'aiCard busy' }, '⏳')));
-      const rs = await makeThree(clientFor(this.key), idea.value);
+      const rs = await makeThree(clientFor(this.key), idea.value, this.site?.text);
       go.disabled = false;
       this.showResults(rs, results, status, idea.value);
     };
+    // 場所を選んで頼んだ時は、すぐ作り始める
+    if (this.site && this.pendingIdea) { this.pendingIdea = ''; setTimeout(() => go.click(), 0); }
     return el('div', {}, idea, go, status, results);
   }
 
@@ -89,17 +118,21 @@ export class AiPanel {
     const keep = () => this.shelf.add(d, { prompt, source });
     const fix = el('input', { placeholder: '言葉で直す（例：屋根を青く）' });
     const fixBtn = el('button', { textContent: '直す' });
+    const shelve = el('button', { textContent: '棚に入れる', className: this.site ? 'primary' : '', onclick: () => { keep(); status.textContent = `「${d.name}」を棚に入れました`; } });
+    const place = el('button', { textContent: '置く', className: 'primary', onclick: () => { const it = keep(); this.close(); this.onPlace(it.id); } });
+    const badge = this.fitBadge(d);
     const card = el('div', { className: 'aiCard' },
       el('img', { src: thumbFor(d), alt: d.name }),
       el('div', { className: 'name' }, `${d.name}（${d.cubes.length} 個の部品）`),
-      el('div', {}, el('button', { textContent: '棚に入れる', onclick: () => { keep(); status.textContent = `「${d.name}」を棚に入れました`; } }),
-        el('button', { textContent: '置く', className: 'primary', onclick: () => { const it = keep(); this.close(); this.onPlace(it.id); } })),
+      ...(badge ? [badge] : []),
+      // 場所を選んで頼んだ時は、棚に入れるだけ（置くのは棚から）
+      el('div', {}, shelve, ...(this.site ? [] : [place])),
       el('div', { className: 'fix' }, fix, fixBtn));
     fixBtn.onclick = async () => {
       if (!fix.value.trim()) return;
       fixBtn.disabled = true;
       status.textContent = '直しています…';
-      const r = await refine(clientFor(this.key), source, fix.value);
+      const r = await refine(clientFor(this.key), source, fix.value, this.site?.text);
       fixBtn.disabled = false;
       if (!r.ok) { status.textContent = AI_MESSAGES[r.reason]; return; }
       status.textContent = '直した案を足しました（元の案も残っています）';
@@ -110,7 +143,7 @@ export class AiPanel {
 
   /** キーが無い時：頼む文をコピー → 外の AI → 返事を貼る */
   private copyPaste() {
-    const idea = el('textarea', { rows: 2, placeholder: '作ってほしいもの（例：赤い屋根の小さなパン屋）' });
+    const idea = el('textarea', { rows: 2, placeholder: '作ってほしいもの（例：赤い屋根の小さなパン屋）', value: this.pendingIdea });
     const copy = el('button', { textContent: '① AI に頼む文をコピー' });
     const paste = el('textarea', { rows: 4, placeholder: '② AI の返事をここに貼る' });
     const status = el('p', { className: 'hint' });
@@ -119,7 +152,7 @@ export class AiPanel {
     let fixText = '';
     copy.onclick = async () => {
       if (!idea.value.trim()) { status.textContent = '作ってほしいものを書いてください'; return; }
-      await navigator.clipboard.writeText(kaiPrompt(idea.value));
+      await navigator.clipboard.writeText(kaiPrompt(idea.value, this.site?.text));
       status.textContent = 'コピーしました。ChatGPT や Claude などに貼って頼み、返事を下に貼ってください';
     };
     copyFix.onclick = async () => { await navigator.clipboard.writeText(fixText); status.textContent = 'コピーしました。同じ会話に貼って直してもらってください'; };

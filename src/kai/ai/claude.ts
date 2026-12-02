@@ -67,12 +67,12 @@ async function make(client: Anthropic, prompt: string, name: string): Promise<Ai
 /** 棚に出す名前（作ってほしいものの最初の 16 文字） */
 const nameOf = (idea: string) => { const t = idea.trim().replace(/\s+/g, ' '); return t.length > 16 ? `${t.slice(0, 16)}…` : t || '名前のない建物'; };
 
-export const makeOne = (client: Anthropic, idea: string) => make(client, kaiPrompt(idea), nameOf(idea));
+export const makeOne = (client: Anthropic, idea: string, site?: string) => make(client, kaiPrompt(idea, site), nameOf(idea));
 
-export const makeThree = (client: Anthropic, idea: string) => Promise.all([0, 1, 2].map(() => makeOne(client, idea)));
+export const makeThree = (client: Anthropic, idea: string, site?: string) => Promise.all([0, 1, 2].map(() => makeOne(client, idea, site)));
 
 /** 言葉での手直し：元の JSON と頼みを渡し、新しい案として返す（元は残す） */
-export function refine(client: Anthropic, source: string, request: string): Promise<AiResult> {
+export function refine(client: Anthropic, source: string, request: string, site?: string): Promise<AiResult> {
   const idea = `Start from the existing building below and change it as follows (keep everything else the same): ${request.trim()}\n\nExisting building JSON:\n${source}`;
-  return make(client, kaiPrompt(idea), nameOf(request));
+  return make(client, kaiPrompt(idea, site), nameOf(request));
 }

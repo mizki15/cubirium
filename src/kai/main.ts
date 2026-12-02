@@ -33,6 +33,8 @@ import { SKY } from '../render/sky';
 import type { Placement } from '../world/terrain';
 import { GRAPHICS, GRAPHICS_KEY, loadGraphics, type GraphicsId } from './graphics';
 import { Menus } from './ui/menus';
+import { SiteSelector } from './ui/siteSelect';
+import { sitePrompt } from './site';
 import { Loading } from './ui/loading';
 import { GlassCase, caseBox, type CaseBox } from './view/glassCase';
 import { buildingBase } from './buildings';
@@ -180,10 +182,16 @@ async function start() {
   s.scene.add(ghost.mesh);
   const shelf = new Shelf();
   const dial = new ClockDial(() => history.current.time, (time) => { history.replace({ ...history.current, time }); saveGarden(history.current); dial.refresh(); });
+  // 建てる場所を選んで AI に頼む（選んだ場所の地図・大きさ・高さから、AI に渡す文を作る）
+  const siteSel = new SiteSelector({
+    scene: s, world: () => world, uiRoot: ui,
+    request: (site, idea) => { if (world) aiPanel.openForSite(sitePrompt(site, world), site, idea); },
+    done: () => shelf.setTool(null),
+  });
   const interact = new Interact({
     scene: s, history, world: () => world, ghost, shelf, uiRoot: ui, changed,
     placeables: [buildingPlaceable(shelfStore), shapePlaceable((id) => shelfStore.design(id)), plantPlaceable(buildingCols), pathPlaceable],
-    tools: { building: buildingTool(shelfStore), shape: shapeTool((id) => shelfStore.design(id)), plant: plantTool(buildingCols), path: pathTool((g) => occupied(g, buildingCols)), level: levelTool(), clear: clearTool(() => decorCols) },
+    tools: { building: buildingTool(shelfStore), shape: shapeTool((id) => shelfStore.design(id)), plant: plantTool(buildingCols), path: pathTool((g) => occupied(g, buildingCols)), level: levelTool(), clear: clearTool(() => decorCols), site: siteSel.handler },
   });
   // 建物のタブ：棚の建物を選んで置く。棚から消すと、置いた分も片付ける
   shelf.renderBuilding = (pane, current) => {
@@ -212,7 +220,7 @@ async function start() {
       wrap.append(b, x);
       pane.append(wrap);
     }
-    pane.append(aiButton);
+    pane.append(siteButton, aiButton);
   };
   // 土地のタブ：5×5 の区画の地図。開いた区画のとなりを押すと広がる
   shelf.renderLand = (pane) => {
@@ -238,6 +246,13 @@ async function start() {
   const aiButton = document.createElement('button');
   aiButton.textContent = '✨ AI に頼む';
   aiButton.onclick = () => aiPanel.open();
+  const siteButton = document.createElement('button');
+  siteButton.textContent = '📐 場所を選んで頼む';
+  siteButton.title = '建てる場所と高さを選んでから、何を作るかを AI に頼みます（大きさに合った建物・橋などを作りやすい）';
+  siteButton.onclick = () => shelf.setTool({ kind: 'site' });
+  // 場所を選ぶ道具を持った・手放した時に、選ぶ画面を出し入れする（Interact の onTool の後に）
+  const interactOnTool = shelf.onTool;
+  shelf.onTool = (t) => { interactOnTool(t); siteSel.setActive(t?.kind === 'site'); };
   shelfStore.onChange(() => shelf.render());
   const modes = createModeSwitch((m) => { interact.setMode(m); shelf.el.hidden = m !== 'build'; });
   ui.append(modes.el, shelf.el, dial.el);
@@ -350,7 +365,7 @@ async function start() {
   else menus.showTitle();
 
   // 開発用：コンソールから状態を見る・変える
-  Object.assign(window as unknown as Record<string, unknown>, { __kai: { history, changed, interact, shelfStore, life, menus, applyGraphics, lamp, get world() { return world; } } });
+  Object.assign(window as unknown as Record<string, unknown>, { __kai: { history, changed, interact, shelfStore, life, menus, applyGraphics, lamp, aiPanel, get world() { return world; } } });
 
   const timer = new THREE.Timer();
   let timeSaveT = 0, dialT = 0;

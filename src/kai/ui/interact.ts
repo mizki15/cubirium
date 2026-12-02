@@ -40,6 +40,8 @@ export interface ToolHandler {
   drag?: boolean;
   /** 右ボタンを押した所から離した所まで（道） */
   twoPoint?: boolean;
+  /** なぞり終わり（start：なぞり始めの列、end：最後の列）。長方形・楕円で場所を選ぶ時に使う */
+  strokeEnd?(tool: Tool, start: { x: number; z: number }, end: { x: number; z: number }): void;
 }
 
 export interface InteractDeps {
@@ -190,6 +192,8 @@ export class Interact {
 
   private endStroke() {
     const base = this.stroke, cur = this.d.history.current;
+    const tool = this.d.shelf.current, h = this.handler;
+    if (base && tool && h?.strokeEnd && this.strokeStart) h.strokeEnd(tool, this.strokeStart, this.strokePrev ?? this.strokeStart);
     this.stroke = null;
     this.strokeStart = null;
     this.strokePrev = null;
@@ -278,7 +282,8 @@ export class Interact {
       return;
     }
     if (tool && h && c) {
-      const pv = h.preview(tool, c.x, c.z, this.rot, g, w, this.start);
+      // なぞっている間は、なぞり始めの列も渡す（長方形・楕円の見本）
+      const pv = h.preview(tool, c.x, c.z, this.rot, g, w, this.start ?? (this.stroke ? this.strokeStart : null));
       gh.show(pv.cols, w.heights, pv.ok ? 'ok' : 'bad');
       if (!pv.ok && pv.reason) this.showWhy(pv.reason);
       return;
