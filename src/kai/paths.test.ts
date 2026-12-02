@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { FRAME } from '../world/plots';
-import { lineCols, pathTool, widen } from './paths';
+import { lineCols, pathEraseTool, pathTool, widen } from './paths';
 import { newGarden, type GardenState } from './state';
 import type { WorldData } from '../world/terrain';
 
@@ -53,4 +53,15 @@ describe('道の線', () => {
     g = tool.place(t, 150, 160, 0, g, w, null, null)!;
     expect(g.paths).toHaveLength(2);
   });
+
+  it('はがす：なぞった所の道を外し、空になった道は消す', () => {
+    const w = { heights: new Int16Array(FRAME * FRAME).fill(16), waterLevel: 10 } as unknown as WorldData;
+    const g = { ...newGarden(1, () => 0.9), paths: [{ id: 'a', cols: [150 + 150 * FRAME, 151 + 150 * FRAME, 160 + 150 * FRAME] }, { id: 'b', cols: [150 + 151 * FRAME] }] };
+    const t = pathEraseTool();
+    const next = t.place({ kind: 'pathErase' }, 150, 150, 0, g, w, null, null)!;
+    expect(next.paths.map((p) => p.id)).toEqual(['a']);
+    expect(next.paths[0].cols).toEqual([160 + 150 * FRAME]);
+    expect(t.place({ kind: 'pathErase' }, 100, 100, 0, next, w, null, null)).toBeNull();
+  });
 });
+

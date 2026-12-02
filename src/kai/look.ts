@@ -10,20 +10,16 @@ import { SKY } from '../render/sky';
 import type { KaiScene } from './scene';
 import type { TimeSetting } from './state';
 import { updateShadowBias } from './view/shadowBias';
-import { stepSunHour } from './sunStep';
 
 const focus = new THREE.Vector3();
 
-/** 影を落とす太陽の時刻（刻んだもの） */
-let sunHour: number | null = null;
 
 /** lamp：デスクランプの明るさ（0〜1。点いている夜は部屋を暗くする） */
 export function applyLook(t: TimeSetting, s: KaiScene, dt = 0, lamp = 0): void {
   focus.copy(s.controls.target);
   const shadowR = Math.min(160, Math.max(48, s.camera.position.distanceTo(s.controls.target) * 0.9));
-  // 太陽（光と影の向き・空の色）は刻んだ時刻で。影が這うように動き続けないように
-  sunHour = stepSunHour(sunHour, t.hour, dt);
-  s.daylight.apply(sunHour, focus, shadowR, WEATHER_PARAMS.clear);
+  // 太陽（光と影の向き）は時刻のとおりに、なめらかに動かす
+  s.daylight.apply(t.hour, focus, shadowR, WEATHER_PARAMS.clear);
   updateShadowBias(s.daylight.sun, shadowR);
   // 部屋の背景と光も、箱庭の中の時刻に合わせて夜は暗く
   s.room.setNight(SKY.night.value, lamp);

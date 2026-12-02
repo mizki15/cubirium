@@ -8,6 +8,7 @@ import { loadModel } from './models';
 import { CLUTTER, clutterLayout } from '../clutter';
 import { BOARD_THICK, type CaseBox } from './glassCase';
 import { propMaterial } from './propMaterials';
+import { NixieClock } from './nixie';
 
 /** 計算で描く材質（名前と、引き継ぐ色） */
 const mat = (name: string, tint?: number) => propMaterial(name, tint === undefined ? undefined : new THREE.Color(tint))!;
@@ -124,6 +125,8 @@ export function applyPropMaterials(root: THREE.Object3D) {
 
 export class DeskClutter {
   readonly group = new THREE.Group();
+  /** 机の上のニキシー管時計（箱庭の中の時刻を出す） */
+  readonly nixie = new NixieClock();
   private items = new Map<string, THREE.Group>();
   private key = '';
 
@@ -132,9 +135,10 @@ export class DeskClutter {
     for (const c of CLUTTER) {
       const holder = new THREE.Group();
       holder.name = `clutter:${c.id}`;
-      this.use(holder, placeholder(c.id));
       this.items.set(c.id, holder);
       this.group.add(holder);
+      if (c.id === 'nixie') { this.use(holder, this.nixie.group); continue; }
+      this.use(holder, placeholder(c.id));
       void this.load(c.id, holder);
     }
   }
@@ -162,7 +166,8 @@ export class DeskClutter {
       const h = this.items.get(p.id);
       if (!h) continue;
       h.position.set(p.x, -BOARD_THICK, p.z);
-      h.rotation.y = p.yaw;
+      // 時計は、いつものカメラ（右手前の上）の方へ正面を向ける
+      h.rotation.y = p.id === 'nixie' ? Math.PI / 4 : p.yaw;
       h.scale.setScalar(scale);
     }
   }

@@ -20,6 +20,8 @@ export interface DebugDeps {
   openAllPlots: () => void;
   rebuild: () => void;
   backend: string;
+  /** デスクランプの明るさの倍率（読む・変える） */
+  lamp: { get: () => number; set: (v: number) => void };
 }
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, props: Record<string, unknown> = {}, ...kids: (Node | string)[]): HTMLElementTagNameMap[K] {
@@ -70,11 +72,20 @@ export class DebugPanel {
       row('時間の速さ', speed),
       row('アンチエイリアス', aa, '解像度', scale),
       row(fx('ao', 'AO'), fx('dof', '被写界深度'), fx('bloom', 'ブルーム'), '影', shadow),
+      row('ランプの明るさ', this.lampSlider()),
       row(btn('🐾 生き物を呼ぶ', d.callVisitor, '来るかどうかの判定を、すぐ 1 回行う'), btn('🦊 全種類', d.allVisitors, '訪問者を条件を見ずに全種類出す'), btn('帰す', d.clearVisitors, '訪問者をみんな帰す')),
       row(btn('全区画を開く', d.openAllPlots), btn('地形を作り直す', d.rebuild)),
       this.lifeText,
     );
     this.root.hidden = store.getItem(DEBUG_KEY) !== '1';
+  }
+
+  /** デスクランプの明るさ（0〜3 倍） */
+  private lampSlider() {
+    const out = el('span', { textContent: `×${this.d.lamp.get().toFixed(1)}` });
+    const r = el('input', { type: 'range', min: '0', max: '3', step: '0.1', value: String(this.d.lamp.get()) });
+    r.oninput = () => { this.d.lamp.set(Number(r.value)); out.textContent = `×${Number(r.value).toFixed(1)}`; };
+    return el('span', {}, r, out);
   }
 
   get shown() { return !this.root.hidden; }

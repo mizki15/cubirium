@@ -15,7 +15,9 @@ import type { ShelfStore } from '../shelfStore';
 
 export const KEY_STORAGE = 'kai:apiKey';
 
-export const thumbFor = (d: BuildingDesign, size = 96) => thumbOf(`kai:${d.id}:${size}`, () => toGeometry(buildBuildingMesh(d)), { size });
+/** 建物の見本の絵：上から見下ろす角度（約 63°）。屋根と、上から見た形がわかる */
+export const THUMB_PITCH = 1.1;
+export const thumbFor = (d: BuildingDesign, size = 96) => thumbOf(`kai:${d.id}:${size}:top`, () => toGeometry(buildBuildingMesh(d)), { size, pitch: THUMB_PITCH });
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, props: Record<string, unknown> = {}, ...kids: (Node | string)[]): HTMLElementTagNameMap[K] {
   const e = document.createElement(tag);
@@ -45,9 +47,17 @@ export class AiPanel {
   openForSite(text: string, site: Site, idea: string) {
     this.site = { text, site };
     this.pendingIdea = idea;
+    // キーが無い時は、押したその時に頼む文をコピーする（押した操作の中でないとコピーできない）
+    this.copied = false;
+    if (!this.key && navigator.clipboard) {
+      this.copied = true;
+      void navigator.clipboard.writeText(kaiPrompt(idea, text)).catch(() => { this.copied = false; this.render(); });
+    }
     this.root.hidden = false;
     this.render();
   }
+  /** 場所を選んで頼んだ時に、頼む文をもうコピーしたか */
+  private copied = false;
   close() { this.root.hidden = true; }
 
   private get key() { return this.store.getItem(KEY_STORAGE) ?? ''; }
@@ -158,7 +168,7 @@ export class AiPanel {
     const idea = el('textarea', { rows: 2, placeholder: '作ってほしいもの（例：赤い屋根の小さなパン屋）', value: this.pendingIdea });
     const copy = el('button', { textContent: '① AI に頼む文をコピー' });
     const paste = el('textarea', { rows: 4, placeholder: '② AI の返事をここに貼る' });
-    const status = el('p', { className: 'hint' });
+    const status = el('p', { className: 'hint' }, this.site && this.copied ? '頼む文をコピーしました。ChatGPT や Claude などに貼って頼み、返事を下に貼ってください' : '');
     const result = el('div', { className: 'aiResults' });
     const copyFix = el('button', { textContent: '③ AI に直してもらう文をコピー', hidden: true });
     let fixText = '';

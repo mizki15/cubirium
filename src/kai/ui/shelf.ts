@@ -2,7 +2,7 @@
  * つくるモードの棚（画面の下）：地形・木と花・道のタブ。選んだ道具を知らせる。
  * 建物は画面の左の棚（collection.ts）、土地は机の上の「＋」（view/landPlus.ts）で扱う。
  * 地形は「まとめて（丘・水場・整地）」と「1 ブロックずつ（盛る・掘る）」、
- * 木と花は「まとめて（ブラシ・森・花畑）」と「ひとつずつ」のモードを持つ
+ * 木と花は「まとめて（ブラシ）」と「ひとつずつ」のモードを持つ。道は種類と太さを選び、はがすこともできる
  */
 import type { ShapeKind, ShapeSize } from '../terrain/shapes';
 import type { PlantKind } from '../state';
@@ -19,6 +19,7 @@ export type Tool =
   | { kind: 'block'; op: 'up' | 'down' }
   | { kind: 'clear'; one?: boolean }
   | { kind: 'site' }
+  | { kind: 'pathErase' }
   | { kind: 'building'; designId: string };
 
 export type ShelfTab = 'shape' | 'plant' | 'path';
@@ -121,11 +122,8 @@ export class Shelf {
       if (this.bulk.plant) {
         body.append(
           ...kinds.map((k) => this.btn(`${icon[k]} ${PLANT_NAMES[k]}`, is('plant') && t?.kind === 'plant' && t.plant === k, () => this.setTool({ kind: 'plant', plant: k }))),
-          this.btn('🌲 森', t?.kind === 'shape' && t.shape === 'forest', () => this.setTool({ kind: 'shape', shape: 'forest', size: this.size })),
-          this.btn('🌼 花畑', t?.kind === 'shape' && t.shape === 'flowerField', () => this.setTool({ kind: 'shape', shape: 'flowerField', size: this.size })),
           this.btn('🪓 伐採', is('clear'), () => this.setTool({ kind: 'clear' }), 'なぞった所の木と花を消す'),
-          this.sizes(),
-          hint(is('clear') ? '右ドラッグで木と花を消します' : t?.kind === 'shape' ? '右クリックで置きます。なぞると続けて置けます' : '右ドラッグでまとめて植えます'),
+          hint(is('clear') ? '右ドラッグで木と花を消します' : '右ドラッグでまとめて植えます'),
         );
       } else {
         body.append(
@@ -144,7 +142,8 @@ export class Shelf {
           if (t?.kind === 'path') this.setTool({ ...t, width: wd }); else this.render();
         }, `太さ ${wd} マス`));
       }
-      body.append(widths, hint('右ボタンを押したまま、なぞった所が道になります'));
+      body.append(widths, this.btn('はがす', is('pathErase'), () => this.setTool({ kind: 'pathErase' }), 'なぞった所の道を外す'),
+        hint(is('pathErase') ? '右ドラッグでなぞった所の道をはがします' : '右ボタンを押したまま、なぞった所が道になります'));
     }
     this.el.append(tabs, body);
     void this.pathType;

@@ -6,6 +6,7 @@ import type { WorldData } from '../world/terrain';
 import type { GardenState } from './state';
 import type { Placeable, ToolHandler } from './ui/interact';
 import { newId } from './placeShapes';
+import { brushCols } from './brush';
 import type { Tool } from './ui/shelf';
 
 /** 2 点の間の列（斜めは階段状につなぐ。となりどうしは辺で接する） */
@@ -101,3 +102,18 @@ export const pathPlaceable: Placeable = {
   },
   remove: (g, id) => ({ ...g, paths: g.paths.filter((q) => q.id !== id) }),
 };
+
+/** はがす：なぞった所（となりの 1 列まで）の道を外す。空になった道は消す */
+export function pathEraseTool(): ToolHandler {
+  const area = (x: number, z: number) => brushCols(x, z, 1);
+  return {
+    drag: true,
+    preview: (_t, x, z) => ({ cols: area(x, z), ok: true }),
+    place(tool, x, z, _r, g) {
+      if (tool.kind !== 'pathErase') return null;
+      const set = new Set(area(x, z));
+      if (!g.paths.some((p) => p.cols.some((c) => set.has(c)))) return null;
+      return { ...g, paths: g.paths.map((p) => ({ ...p, cols: p.cols.filter((c) => !set.has(c)) })).filter((p) => p.cols.length > 0) };
+    },
+  };
+}

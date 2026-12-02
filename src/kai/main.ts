@@ -20,7 +20,7 @@ import { Interact } from './ui/interact';
 import { createModeSwitch } from './ui/modes';
 import { shapePlaceable, shapeTool } from './placeShapes';
 import { clearTool, occupied, plantOneTool, plantPlaceable, plantTool } from './brush';
-import { pathPlaceable, pathTool } from './paths';
+import { pathEraseTool, pathPlaceable, pathTool } from './paths';
 import { ShelfStore } from './shelfStore';
 import { BuildingView } from './view/buildingView';
 import { buildingColsOf, buildingFlats, buildingPlaceable, buildingTool, placeBuilding, placeReason } from './placeBuildings';
@@ -33,6 +33,7 @@ import { SKY } from '../render/sky';
 import type { Placement } from '../world/terrain';
 import { GRAPHICS, GRAPHICS_KEY, loadGraphics, type GraphicsId } from './graphics';
 import { Menus } from './ui/menus';
+import { setupCameraInput } from './cameraInput';
 import { Collection } from './ui/collection';
 import { LandPlus } from './view/landPlus';
 import { SiteSelector } from './ui/siteSelect';
@@ -149,6 +150,9 @@ async function start() {
   const buildingCols = (g: GardenState) => buildingColsOf(g, shelfStore);
   onGarden.push((g) => { if (world) buildingView.sync(g.buildings, (id) => shelfStore.design(id), world, Date.now()); });
 
+  // ホイール・ピンチで寄る（カーソルの下へいつも同じ割合で）、トラックパッドの二本指・ホイールの押し込みで平行移動
+  setupCameraInput(s, () => [view.group, buildingView.group, s.room.desk]);
+
   // 箱庭のガラスのケースと木の底板・机（開いた区画・いちばん高い地面と建物に合わせる）
   const glass = new GlassCase();
   s.scene.add(glass.group);
@@ -194,7 +198,7 @@ async function start() {
     scene: s, history, world: () => world, ghost, shelf, uiRoot: ui, changed,
     placeables: [buildingPlaceable(shelfStore, () => decorCols), shapePlaceable((id) => shelfStore.design(id)), plantPlaceable(buildingCols), pathPlaceable],
     tools: { building: buildingTool(shelfStore, () => decorCols), shape: shapeTool((id) => shelfStore.design(id)), plant: plantTool(buildingCols), path: pathTool((g) => occupied(g, buildingCols)), level: levelTool(() => decorCols), clear: clearTool(() => decorCols), site: siteSel.handler,
-      water: waterTool(() => decorCols, (g) => new Set([...buildingCols(g), ...g.paths.flatMap((p) => p.cols)])), block: blockTool(() => decorCols), plantOne: plantOneTool(buildingCols) },
+      water: waterTool(() => decorCols, (g) => new Set([...buildingCols(g), ...g.paths.flatMap((p) => p.cols)])), block: blockTool(() => decorCols), plantOne: plantOneTool(buildingCols), pathErase: pathEraseTool() },
   });
   // AI に頼む窓
   const aiPanel = new AiPanel(shelfStore);
@@ -271,6 +275,7 @@ async function start() {
     openAllPlots: () => { history.push({ ...history.current, plots: ALL_PLOTS }); changed(); shelf.render(); },
     rebuild: () => { builtKey = ''; rebuild(history.current); },
     backend: backendIsWebGPU ? 'WebGPU' : 'WebGL2',
+    lamp: { get: () => lamp.brightness, set: (v) => { lamp.brightness = v; } },
   });
   ui.append(debug.root);
   window.addEventListener('keydown', (e) => { if (e.key === 'F3') { e.preventDefault(); debug.toggle(); } });
@@ -377,6 +382,7 @@ async function start() {
     walkCamera(dt);
     glass.update(s.camera);
     landPlus.tick(dt);
+    clutter.nixie.show(history.current.time.hour);
     debug.update(dt);
     interact.placeBar();
     buildingView.update(Date.now());

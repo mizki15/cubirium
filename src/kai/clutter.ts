@@ -1,5 +1,5 @@
 /**
- * 机の上の小物（マグカップ・本・ノート・鉛筆・多肉植物・付箋・はさみ・眼鏡）を、ケースのまわりに乱雑に置く。
+ * 机の上の小物（マグカップ・本・ノート・鉛筆・多肉植物・付箋・はさみ・眼鏡・ニキシー管時計）を、ケースのまわりに乱雑に置く。
  * 置き方は種から決まり、毎回同じ（開くたびに散らかり方が変わらない）。ケース・ランプの台・ほかの小物・机のふちとは重ならない。
  * 形は public/models/desk_<id>.glb（仕様は docs/codex/desk-clutter-models.md）。届くまでは仮の形（view/clutterView.ts）
  */
@@ -25,6 +25,8 @@ export const CLUTTER: ClutterDef[] = [
   { id: 'sticky_notes', name: '付箋', radius: 0.055 },
   { id: 'scissors', name: 'はさみ', radius: 0.095 },
   { id: 'glasses', name: '眼鏡', radius: 0.08 },
+  // ニキシー管時計は模型ファイルではなく、view/nixie.ts で作る
+  { id: 'nixie', name: 'ニキシー管時計', radius: 0.12 },
 ];
 
 export interface ClutterPlace { id: string; x: number; z: number; yaw: number }

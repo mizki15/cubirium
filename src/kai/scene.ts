@@ -58,7 +58,7 @@ export async function createScene(app: HTMLElement): Promise<KaiScene> {
   controls.minPolarAngle = THREE.MathUtils.degToRad(5);
   controls.maxPolarAngle = THREE.MathUtils.degToRad(86); // 机より下へは回らない
   controls.screenSpacePanning = true;
-  controls.zoomToCursor = true;
+  controls.zoomToCursor = false; // ホイールは cameraInput.ts で扱う（カーソルの下へいつも同じ割合で寄る）
   controls.minDistance = 3;
 
   const daylight = createDaylight(scene);

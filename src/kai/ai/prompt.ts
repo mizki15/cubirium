@@ -70,6 +70,7 @@ export const MISTAKES = `## Rules that must never be broken (the most common mis
 * Nothing floats: every part is supported by something below it or attached to something beside it. Walls stand on y = 0 (or on the floor/foundation), upper floors rest on walls or posts, balconies have brackets or posts, chimneys rise from the roof or a wall
 * No gaps or cracks: walls meet at the corners (overlap the corner by the wall thickness), the roof touches the top of the walls, and there are no unintended holes. Windows and doors are the only openings
 * Nothing below the ground: no cube goes below y = 0
+* Base or plinth only when needed: a foundation, platform or plinth under the building is optional. Add one only when it really suits the building (for example a shrine on a stone platform, or a house on stilts by the water). Do not put a wide base under every building by default; most buildings simply stand on the ground
 * Sizes make sense: a door is about 2 blocks tall, a window about 1 block, a floor about 3 blocks high, railings about 1 block high, steps about 0.5 block high
 * Rotations: only use rotation where needed (roofs, braces, decorations). Give every rotated cube a pivot, and remember the rotation happens around that pivot, not around the cube's corner
 * Symmetry: if the building should be symmetric, make the left and right halves match exactly (same sizes, mirrored positions)

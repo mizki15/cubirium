@@ -41,7 +41,7 @@ h1, h2, h3 { font-weight: 600; letter-spacing: 0.12em; }
 .modes { position: absolute; top: 14px; right: 14px; padding: 4px; }
 
 /* 下の棚（地形・木と花・道） */
-.shelf { position: absolute; left: calc(320px + (100vw - 334px) / 2); bottom: 14px; transform: translateX(-50%); max-width: calc(100vw - 348px); box-sizing: border-box; }
+.shelf { position: absolute; left: calc(320px + (100vw - 334px) / 2); bottom: 72px; transform: translateX(-50%); max-width: calc(100vw - 348px); box-sizing: border-box; }
 .shelf .tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--line); padding-bottom: 6px; margin-bottom: 6px; }
 .shelf .tabs button { font-size: 14px; padding: 4px 16px; }
 .shelf .tabs button.on { background: transparent; color: var(--accent); border-color: transparent; border-bottom: 2px solid var(--accent); border-radius: 0; }
@@ -51,7 +51,7 @@ h1, h2, h3 { font-weight: 600; letter-spacing: 0.12em; }
 .shelf .mode button { font-size: 12px; }
 
 /* 左の建物のコレクション */
-.collection { position: absolute; left: 14px; top: 132px; max-height: calc(100vh - 146px); width: 292px; box-sizing: border-box; display: flex; flex-direction: column; padding: 12px 10px; }
+.collection { position: absolute; left: 14px; top: 14px; max-height: calc(100vh - 100px); width: 292px; box-sizing: border-box; display: flex; flex-direction: column; padding: 12px 10px; }
 .collection h2 { margin: 0 4px 8px; font-size: 16px; }
 .collection .ask { display: flex; gap: 4px; margin-bottom: 10px; }
 .collection .ask button { flex: 1; border-color: var(--line); font-size: 12px; }
@@ -65,10 +65,11 @@ h1, h2, h3 { font-weight: 600; letter-spacing: 0.12em; }
 .collection .card .del { position: absolute; top: 2px; right: 2px; margin: 0; padding: 0 6px; font-size: 14px; color: var(--muted); opacity: 0; }
 .collection .card:hover .del { opacity: 1; }
 
-/* 時刻と季節 */
-.clock { position: absolute; left: 14px; top: 14px; font-size: 13px; width: 292px; box-sizing: border-box; }
-.clock > div { display: flex; align-items: center; gap: 2px; flex-wrap: wrap; }
-.clock input[type=range] { width: 170px; accent-color: var(--accent); }
+/* 時刻と季節（画面の中央下に、1 行で） */
+.clock { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); font-size: 13px; display: flex; align-items: center; gap: 4px; padding: 6px 12px; white-space: nowrap; }
+.clock > div { display: flex; align-items: center; gap: 2px; }
+.clock > div + div { border-left: 1px solid var(--line); padding-left: 8px; margin-left: 4px; }
+.clock input[type=range] { width: 150px; accent-color: var(--accent); }
 .clock .time { font-variant-numeric: tabular-nums; min-width: 3.2em; }
 .clock label { margin-left: 6px; font-size: 12px; color: var(--muted); }
 

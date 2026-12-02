@@ -28,6 +28,8 @@ export class DeskLamp {
   private power = 0;
   /** 今の明るさ（0〜1。またたきを含む） */
   level = 0;
+  /** 明るさの倍率（デバッグ画面で変える。1 が決めた明るさ） */
+  brightness = 1;
   /** 今の置き方（机の上の小物も、この縮尺と台の位置に合わせる） */
   pose: LampPose | null = null;
 
@@ -114,7 +116,7 @@ export class DeskLamp {
     this.onT += dt;
     const k = this.on ? lampFlicker(this.onT) : 0;
     this.level = k;
-    this.light.intensity = this.power * k;
+    this.light.intensity = this.power * k * this.brightness;
     // 影は点いている間だけ描き直す
     this.light.shadow.autoUpdate = k > 0;
     for (const m of this.bulbMats) m.emissiveIntensity = 0.15 + 6 * k;
