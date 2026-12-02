@@ -37,7 +37,7 @@ const terrainMaterial = (...a: Parameters<typeof createTerrainMaterial>) => {
   return m;
 };
 import { buildLowPolyFlower } from '../../creatures/flowers';
-import { buildPathTile } from '../../game/paths';
+import { buildPathTile, type PathKind } from '../../game/paths';
 import type { PlacedPlant } from '../state';
 
 /** 植物の id から決まる数（種類の形を選ぶ） */
@@ -74,8 +74,8 @@ export class TerrainView {
   private chunkMeshes = new Map<string, [THREE.Mesh, THREE.Mesh]>();
   private decor: THREE.InstancedMesh[] = [];
   private plantDecor: THREE.InstancedMesh[] = [];
-  private pathMesh: THREE.InstancedMesh | null = null;
-  private pathGeo = buildPathTile('dirt');
+  private pathGeos = new Map<PathKind, THREE.BufferGeometry>();
+  private pathMeshes: THREE.InstancedMesh[] = [];
 
   /** 木の形（ワーカーが最初に 1 回だけ返す） */
   setModels(models: DetailModel[]) {
@@ -161,20 +161,28 @@ export class TerrainView {
   }
 
   /** 道のタイル */
-  setPaths(size: number, heights: Int16Array, cols: readonly number[]) {
-    if (this.pathMesh) { this.group.remove(this.pathMesh); this.pathMesh.dispose(); this.pathMesh = null; }
-    if (!cols.length) return;
+  /** 道（種類ごとに今の版の道のタイルの形で並べる。種類の無い道は土の道） */
+  setPaths(size: number, heights: Int16Array, paths: readonly { cols: readonly number[]; type?: PathKind }[]) {
+    for (const m of this.pathMeshes) { this.group.remove(m); m.dispose(); }
+    this.pathMeshes = [];
     const half = size / 2;
-    const im = new THREE.InstancedMesh(this.pathGeo, this.flowerMat, cols.length);
+    const byType = new Map<PathKind, number[]>();
+    for (const p of paths) { const k = p.type ?? 'dirt'; const a = byType.get(k) ?? []; a.push(...p.cols); byType.set(k, a); }
     const mtx = new THREE.Matrix4();
-    cols.forEach((c, i) => {
-      const rot = Math.floor((((c * 2654435761) >>> 0) / 4294967296) * 4) * (Math.PI / 2);
-      im.setMatrixAt(i, mtx.makeRotationY(rot).setPosition((c % size) + 0.5 - half, heights[c], Math.floor(c / size) + 0.5 - half));
-    });
-    im.receiveShadow = true;
-    im.computeBoundingSphere();
-    this.group.add(im);
-    this.pathMesh = im;
+    for (const [k, cols] of byType) {
+      if (!cols.length) continue;
+      let geo = this.pathGeos.get(k);
+      if (!geo) { geo = buildPathTile(k); this.pathGeos.set(k, geo); }
+      const im = new THREE.InstancedMesh(geo, this.flowerMat, cols.length);
+      cols.forEach((c, i) => {
+        const rot = Math.floor((((c * 2654435761) >>> 0) / 4294967296) * 4) * (Math.PI / 2);
+        im.setMatrixAt(i, mtx.makeRotationY(rot).setPosition((c % size) + 0.5 - half, heights[c], Math.floor(c / size) + 0.5 - half));
+      });
+      im.receiveShadow = true;
+      im.computeBoundingSphere();
+      this.group.add(im);
+      this.pathMeshes.push(im);
+    }
   }
 
   private replaceLayer(old: THREE.InstancedMesh[], size: number, trees: Placement[], flowers: Placement[]) {

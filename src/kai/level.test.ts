@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { FRAME, START_PLOT, plotRect } from '../world/plots';
 import type { WorldData } from '../world/terrain';
 import { newGarden } from './state';
-import { levelTool } from './level';
+import { blockTool, levelTool, waterTool } from './level';
 
 const R = plotRect(START_PLOT);
 const CX = R.x0 + 32, CZ = R.z0 + 32;
@@ -40,3 +40,37 @@ describe('整地', () => {
     expect(next.levels[0].h).toBe(12);
   });
 });
+
+describe('水場（なぞった所が水になる）', () => {
+  it('なぞった所を水面より 1 段低くして水にし、そこの花は消す', () => {
+    const w = world();
+    const g = { ...newGarden(1, () => 0.9), plants: [{ id: 'f', kind: 'flower' as const, x: CX + 0.5, z: CZ + 0.5, rot: 0, scale: 1 }] };
+    const t = waterTool(() => new Set(), () => new Set());
+    const next = t.place({ kind: 'water', size: 'm' }, CX, CZ, 0, g, w, { x: CX, z: CZ }, null)!;
+    expect(next.levels).toHaveLength(1);
+    expect(next.levels[0].h).toBe(w.waterLevel - 1);
+    expect(next.levels[0].cols).toContain(col(CX + 2, CZ));
+    expect(next.plants).toHaveLength(0);
+  });
+
+  it('建物の足元と道の上には水場を作らない', () => {
+    const w = world();
+    const taken = new Set([col(CX, CZ)]);
+    const next = waterTool(() => new Set(), () => taken).place({ kind: 'water', size: 's' }, CX, CZ, 0, newGarden(1, () => 0.9), w, null, null)!;
+    expect(next.levels[0].cols).not.toContain(col(CX, CZ));
+  });
+});
+
+describe('1 ブロックずつ（盛る・掘る）', () => {
+  it('その列を 1 段ずつ上げ下げし、なぞりの中では同じ列を 2 度変えない', () => {
+    const w = world(), c = col(CX, CZ), h0 = w.heights[c];
+    const t = blockTool(() => new Set());
+    const up = t.place({ kind: 'block', op: 'up' }, CX, CZ, 0, newGarden(1, () => 0.9), w, { x: CX, z: CZ }, null)!;
+    expect(up.levels[up.levels.length - 1]).toMatchObject({ cols: [c], h: h0 + 1 });
+    // 同じなぞりで同じ列にもう一度来ても変えない
+    expect(t.place({ kind: 'block', op: 'up' }, CX, CZ, 0, up, w, { x: CX, z: CZ }, { x: CX + 1, z: CZ })).toBeNull();
+    const down = blockTool(() => new Set()).place({ kind: 'block', op: 'down' }, CX, CZ, 0, newGarden(1, () => 0.9), w, null, null)!;
+    expect(down.levels[0]).toMatchObject({ cols: [c], h: h0 - 1 });
+  });
+});
+

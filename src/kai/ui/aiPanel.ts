@@ -28,6 +28,8 @@ export class AiPanel {
   readonly root = el('div', { className: 'aiPanel panel' });
   /** 選んだ建物を置く（窓を閉じて、建物の道具にする） */
   onPlace: (designId: string) => void = () => {};
+  /** 選んだ場所にそのまま置く（棚の建物 id と、場所の真ん中の列）。置けなければ理由を返す */
+  onPlaceAt: (designId: string, origin: { x: number; z: number }) => string | null = () => '置けません';
 
   /** 選んだ場所に合わせて作る時の場所（説明文と、選んだ列）。ふつうに開いた時は null */
   private site: { text: string; site: Site } | null = null;
@@ -53,7 +55,7 @@ export class AiPanel {
   private render() {
     this.root.replaceChildren(
       el('div', { className: 'aiHead' }, el('b', {}, this.site ? '✨ 選んだ場所に合わせて AI に頼む' : '✨ AI に建物を頼む'), el('button', { textContent: '✕', className: 'small', onclick: () => this.close() })),
-      ...(this.site ? [el('p', { className: 'hint siteNote' }, `📐 ${this.siteSummary()}に合わせて作ります。できた案は棚に入れます`)] : []),
+      ...(this.site ? [el('p', { className: 'hint siteNote' }, `📐 ${this.siteSummary()}に合わせて作ります。できた案は棚に入れるか、選んだ場所にそのまま置けます`)] : []),
       this.key ? this.inApp() : this.copyPaste(),
       this.keyBox(),
     );
@@ -62,6 +64,16 @@ export class AiPanel {
   private siteSummary() {
     const s = this.site!.site, n = components(s.cells).length;
     return `足場 ${n} か所・${s.cells.length} マス・高さ ${s.height} マス`;
+  }
+
+  /** 選んだ場所にそのまま置くボタン（棚にも入れる） */
+  private placeAtButton(d: BuildingDesign, keep: () => { id: string }, status: HTMLElement) {
+    return el('button', { textContent: '📐 選んだ場所に置く', className: 'primary', onclick: () => {
+      const it = keep();
+      const why = this.onPlaceAt(it.id, siteFit(d, this.site!.site).origin);
+      if (why) { status.textContent = `棚には入れました。選んだ場所には置けません：${why}`; return; }
+      this.close();
+    } });
   }
 
   /** 選んだ場所に合っているかの印 */
@@ -125,8 +137,8 @@ export class AiPanel {
       el('img', { src: thumbFor(d), alt: d.name }),
       el('div', { className: 'name' }, `${d.name}（${d.cubes.length} 個の部品）`),
       ...(badge ? [badge] : []),
-      // 場所を選んで頼んだ時は、棚に入れるだけ（置くのは棚から）
-      el('div', {}, shelve, ...(this.site ? [] : [place])),
+      // 場所を選んで頼んだ時は、棚に入れるか、選んだ場所にそのまま置く
+      el('div', {}, shelve, ...(this.site ? [this.placeAtButton(d, keep, status)] : [place])),
       el('div', { className: 'fix' }, fix, fixBtn));
     fixBtn.onclick = async () => {
       if (!fix.value.trim()) return;

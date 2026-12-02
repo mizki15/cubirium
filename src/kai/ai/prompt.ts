@@ -57,6 +57,25 @@ const BLOCK_EXAMPLE = `{
 }`;
 
 /**
+ * ありがちなミス（ちらつく重なり・左右の裏返し・屋根の向き・浮いた部品・すき間など）を、必ず避けさせる決まり。
+ * 建物のとき kaiPrompt に入れる
+ */
+export const MISTAKES = `## Rules that must never be broken (the most common mistakes)
+* No z-fighting (flickering faces). Two cubes must never have overlapping faces in the same plane. When a part is attached to a surface (window, door, frame, trim, sign, shutter, plank, tile, step, fence), either push it INTO the surface by at least 1 unit or keep its face at least 0.5 units in front of the surface. Never put two cubes with the same origin and size, and never let a decoration face be exactly flush with the wall face behind it. Roof tiles, floors and wall layers that overlap must be offset by at least 0.5 units
+* No zero-thickness parts: every size component is at least 0.5 units. Walls, floors and roof planes are at least 1 unit thick
+* No mirroring mistakes (X): the front faces -Z. Seen from the front, +X is the viewer's RIGHT and -X is the LEFT. "Left" and "right" in the request mean the viewer's left and right when looking at the front. Do not swap them, and do not mirror the building
+* Front and entrance: the main entrance is on the front (-Z) wall. Doors reach down to the floor they open onto (y = 0 for the ground floor, or the top of the steps), are about 2 blocks tall and 1 block wide, and are visible from outside
+* Roof direction: a gable roof's ridge runs along the LONGER side of the building, so the two slopes face the two long walls. The two roof planes must meet exactly at the ridge with no gap and no hole, use the same angle (usually 30-45 degrees), and be rotated around a pivot on their own ridge or eave line so they do not drift. For a ridge along X the slopes face -Z and +Z: rotate around X; for a ridge along Z rotate around Z. Check after rotating that each slope goes DOWN toward its eave and UP toward the ridge, not the other way round
+* Roofs cover everything: the roof covers the whole top of the walls with an overhang of 0.5-1 block on every side. The triangular gable ends under a gable roof are filled (with stepped cubes) so you cannot see through them
+* Nothing floats: every part is supported by something below it or attached to something beside it. Walls stand on y = 0 (or on the floor/foundation), upper floors rest on walls or posts, balconies have brackets or posts, chimneys rise from the roof or a wall
+* No gaps or cracks: walls meet at the corners (overlap the corner by the wall thickness), the roof touches the top of the walls, and there are no unintended holes. Windows and doors are the only openings
+* Nothing below the ground: no cube goes below y = 0
+* Sizes make sense: a door is about 2 blocks tall, a window about 1 block, a floor about 3 blocks high, railings about 1 block high, steps about 0.5 block high
+* Rotations: only use rotation where needed (roofs, braces, decorations). Give every rotated cube a pivot, and remember the rotation happens around that pivot, not around the cube's corner
+* Symmetry: if the building should be symmetric, make the left and right halves match exactly (same sizes, mirrored positions)
+* Checklist before you output: (1) no coplanar overlapping faces, (2) left/right not swapped, (3) entrance on the -Z side, (4) ridge along the longer side and both slopes meet, (5) nothing floats or goes below y = 0, (6) no gaps between walls and roof, (7) every size and count within the limits`;
+
+/**
  * AI に渡す説明文。site：建てる場所の説明（site.ts の sitePrompt。あれば大きさの目安の代わりに場所に合わせる）。block：マイブロック（v0.20.6。1 × 1 × 1 の中に収まる小さな物。立方体を埋める必要は無い）
  */
 export function kaiPrompt(idea: string, site?: string): string {
@@ -93,12 +112,15 @@ ${site ? `${site}
 ` : ''}* Windows: add "_glass" to the name (e.g. mineral_bfd8e0_glass). Windows glow at night${block ? `
 * The materials also decide what the player gets when the block is dug up (by visible surface area), so choose them to match what the object is made of` : ''}
 
+${block ? '' : `${MISTAKES}
+`}
 ## Example (${block ? 'small table' : 'small hut'})
 ${block ? BLOCK_EXAMPLE : EXAMPLE}
 ## Output
 
 * Output only the JSON, in a single code block. Do not abbreviate, do not use "...", and do not write comments.
 * If any parts intersect, check that the intersection is intended before you output.
-* Check that nothing looks broken because of z-fighting.`;
+* Check that nothing looks broken because of z-fighting.${block ? '' : `
+* Before you output, go through the checklist in "Rules that must never be broken" one by one and fix anything that breaks a rule.`}`;
 }
 

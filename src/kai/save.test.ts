@@ -21,7 +21,7 @@ const garden = (): GardenState => ({
   ...newGarden(42, () => 0.9),
   shapes: [{ id: 's', kind: 'pond', x: 150, z: 151, size: 'l', rot: 1 }],
   plants: [{ id: 'p', kind: 'conifer', x: 140.5, z: 141.5, rot: 1, scale: 1.1 }],
-  paths: [{ id: 'r', cols: [1, 2, 3] }],
+  paths: [{ id: 'r', cols: [1, 2, 3] }, { id: 'r2', cols: [4], type: 'brick' }],
   buildings: [{ id: 'b', designId: 'd1', x: 160, z: 160, rot: 2, placedAt: 5, ground: 17 }, { id: 'b2', designId: 'd1', x: 170, z: 160, rot: 0, placedAt: 6 }],
   levels: [{ id: 'l', cols: [4, 5], h: 18 }],
   plots: (1 << 12) | (1 << 13),

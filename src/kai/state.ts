@@ -6,10 +6,12 @@ import { NAMES, type Species } from '../creatures/animals';
 import { pickName } from '../creatures/place';
 import { FRAME, START_PLOT } from '../world/plots';
 import { footprint, type PlacedShape } from './terrain/shapes';
+import type { PathKind } from '../game/paths';
 
 export type PlantKind = 'broadleaf' | 'conifer' | 'flower';
 export interface PlacedPlant { id: string; kind: PlantKind; x: number; z: number; rot: number; scale: number }
-export interface PlacedPath { id: string; cols: number[] }
+/** type：道の種類（今の版の土の道・砂利道・石畳・板の道・れんが道。無ければ土の道） */
+export interface PlacedPath { id: string; cols: number[]; type?: PathKind }
 /** ground：置いた時にならした足元の高さ（前の保存には無い。その時は足元のいちばん高い地面に置く） */
 export interface PlacedBuilding { id: string; designId: string; x: number; z: number; rot: number; placedAt: number; ground?: number }
 /** 整地：cols を高さ h にそろえる（なぞり 1 回ぶん） */

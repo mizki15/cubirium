@@ -19,12 +19,12 @@ import { Ghost } from './ui/ghost';
 import { Interact } from './ui/interact';
 import { createModeSwitch } from './ui/modes';
 import { shapePlaceable, shapeTool } from './placeShapes';
-import { clearTool, occupied, plantPlaceable, plantTool } from './brush';
+import { clearTool, occupied, plantOneTool, plantPlaceable, plantTool } from './brush';
 import { pathPlaceable, pathTool } from './paths';
 import { ShelfStore } from './shelfStore';
 import { BuildingView } from './view/buildingView';
-import { buildingColsOf, buildingFlats, buildingPlaceable, buildingTool } from './placeBuildings';
-import { levelTool } from './level';
+import { buildingColsOf, buildingFlats, buildingPlaceable, buildingTool, placeBuilding, placeReason } from './placeBuildings';
+import { blockTool, levelTool, waterTool } from './level';
 import type { Flat } from './terrain/shapes';
 import { AiPanel, thumbFor } from './ui/aiPanel';
 import { LifeManager } from './life/manager';
@@ -33,6 +33,8 @@ import { SKY } from '../render/sky';
 import type { Placement } from '../world/terrain';
 import { GRAPHICS, GRAPHICS_KEY, loadGraphics, type GraphicsId } from './graphics';
 import { Menus } from './ui/menus';
+import { Collection } from './ui/collection';
+import { LandPlus } from './view/landPlus';
 import { SiteSelector } from './ui/siteSelect';
 import { sitePrompt } from './site';
 import { Loading } from './ui/loading';
@@ -138,7 +140,7 @@ async function start() {
   onGarden.push((g) => {
     if (!world) return;
     view.setPlants(world.size, world.heights, g.plants);
-    view.setPaths(world.size, world.heights, g.paths.flatMap((p) => p.cols));
+    view.setPaths(world.size, world.heights, g.paths);
   });
   // 建物
   const buildingView = new BuildingView(view.buildingMat);
@@ -190,72 +192,46 @@ async function start() {
   });
   const interact = new Interact({
     scene: s, history, world: () => world, ghost, shelf, uiRoot: ui, changed,
-    placeables: [buildingPlaceable(shelfStore), shapePlaceable((id) => shelfStore.design(id)), plantPlaceable(buildingCols), pathPlaceable],
-    tools: { building: buildingTool(shelfStore), shape: shapeTool((id) => shelfStore.design(id)), plant: plantTool(buildingCols), path: pathTool((g) => occupied(g, buildingCols)), level: levelTool(), clear: clearTool(() => decorCols), site: siteSel.handler },
+    placeables: [buildingPlaceable(shelfStore, () => decorCols), shapePlaceable((id) => shelfStore.design(id)), plantPlaceable(buildingCols), pathPlaceable],
+    tools: { building: buildingTool(shelfStore, () => decorCols), shape: shapeTool((id) => shelfStore.design(id)), plant: plantTool(buildingCols), path: pathTool((g) => occupied(g, buildingCols)), level: levelTool(() => decorCols), clear: clearTool(() => decorCols), site: siteSel.handler,
+      water: waterTool(() => decorCols, (g) => new Set([...buildingCols(g), ...g.paths.flatMap((p) => p.cols)])), block: blockTool(() => decorCols), plantOne: plantOneTool(buildingCols) },
   });
-  // 建物のタブ：棚の建物を選んで置く。棚から消すと、置いた分も片付ける
-  shelf.renderBuilding = (pane, current) => {
-    pane.replaceChildren();
-    for (const item of shelfStore.items) {
-      const b = document.createElement('button');
-      const img = document.createElement('img');
-      img.src = thumbFor(item.design, 40);
-      img.alt = '';
-      b.append(img, item.name);
-      b.className = 'withThumb';
-      if (current?.kind === 'building' && current.designId === item.id) b.classList.add('on');
-      b.onclick = () => shelf.setTool({ kind: 'building', designId: item.id });
-      const x = document.createElement('button');
-      x.textContent = '✕';
-      x.title = '棚から消す（置いた分も片付けます）';
-      x.className = 'small';
-      x.onclick = () => {
-        const g = history.current;
-        if (g.buildings.some((q) => q.designId === item.id)) { history.push({ ...g, buildings: g.buildings.filter((q) => q.designId !== item.id) }); changed(); }
-        shelfStore.remove(item.id);
-        if (current?.kind === 'building' && current.designId === item.id) shelf.setTool(null);
-      };
-      const wrap = document.createElement('span');
-      wrap.className = 'shelfItem';
-      wrap.append(b, x);
-      pane.append(wrap);
-    }
-    pane.append(siteButton, aiButton);
-  };
-  // 土地のタブ：5×5 の区画の地図。開いた区画のとなりを押すと広がる
-  shelf.renderLand = (pane) => {
-    const g = history.current, can = new Set(openable(g.plots));
-    const grid = document.createElement('div');
-    grid.className = 'landGrid';
-    for (let p = 0; p < PLOTS_PER_SIDE * PLOTS_PER_SIDE; p++) {
-      const b = document.createElement('button');
-      if (isOpen(g.plots, p)) { b.className = 'open'; b.disabled = true; b.title = '開いた土地'; }
-      else if (can.has(p)) {
-        b.textContent = '＋';
-        b.title = 'この区画を開いて、土地を広げる';
-        b.onclick = () => { history.push({ ...history.current, plots: history.current.plots | (1 << p) }); changed(); shelf.render(); };
-      } else b.disabled = true;
-      grid.append(b);
-    }
-    pane.append(grid, hint('となりの「＋」を押すと、土地が広がります（Ctrl+Z で戻せます）'));
-  };
   // AI に頼む窓
   const aiPanel = new AiPanel(shelfStore);
-  aiPanel.onPlace = (id) => { shelf.showTab('building'); shelf.setTool({ kind: 'building', designId: id }); };
+  aiPanel.onPlaceAt = (id, o) => {
+    if (!world) return 'まだ箱庭を組み立てています';
+    const next = placeBuilding(shelfStore, history.current, world, id, o.x, o.z, 0, () => decorCols);
+    if (!next) return placeReason(shelfStore, history.current, world, id, o.x, o.z, 0, () => decorCols) ?? '置けません';
+    history.push(next);
+    changed();
+    return null;
+  };
+  aiPanel.onPlace = (id) => shelf.setTool({ kind: 'building', designId: id });
   ui.append(aiPanel.root);
-  const aiButton = document.createElement('button');
-  aiButton.textContent = '✨ AI に頼む';
-  aiButton.onclick = () => aiPanel.open();
-  const siteButton = document.createElement('button');
-  siteButton.textContent = '📐 場所を選んで頼む';
-  siteButton.title = '建てる場所と高さを選んでから、何を作るかを AI に頼みます（大きさに合った建物・橋などを作りやすい）';
-  siteButton.onclick = () => shelf.setTool({ kind: 'site' });
-  // 場所を選ぶ道具を持った・手放した時に、選ぶ画面を出し入れする（Interact の onTool の後に）
+  // 建物のコレクション（左）：大きな見本の絵、名前はその下に小さく
+  const collection = new Collection({
+    shelf: shelfStore,
+    current: () => shelf.current,
+    pick: (id) => shelf.setTool({ kind: 'building', designId: id }),
+    remove: (id) => {
+      const g = history.current;
+      if (g.buildings.some((q) => q.designId === id)) { history.push({ ...g, buildings: g.buildings.filter((q) => q.designId !== id) }); changed(); }
+      shelfStore.remove(id);
+      const t = shelf.current;
+      if (t?.kind === 'building' && t.designId === id) shelf.setTool(null);
+    },
+    askSite: () => shelf.setTool({ kind: 'site' }),
+    askAi: () => aiPanel.open(),
+  });
+  // 土地を広げる「＋」（机の上。クリックでその区画を開く）
+  const landPlus = new LandPlus(s.camera, s.renderer.domElement, (p) => { history.push({ ...history.current, plots: history.current.plots | (1 << p) }); changed(); });
+  s.scene.add(landPlus.group);
+  onGarden.push((g) => landPlus.update(g.plots));
+  // 道具を持った・手放した時：場所を選ぶ画面の出し入れと、コレクションの選んだ印（Interact の onTool の後に）
   const interactOnTool = shelf.onTool;
-  shelf.onTool = (t) => { interactOnTool(t); siteSel.setActive(t?.kind === 'site'); };
-  shelfStore.onChange(() => shelf.render());
-  const modes = createModeSwitch((m) => { interact.setMode(m); shelf.el.hidden = m !== 'build'; });
-  ui.append(modes.el, shelf.el, dial.el);
+  shelf.onTool = (t) => { interactOnTool(t); siteSel.setActive(t?.kind === 'site'); collection.render(); };
+  const modes = createModeSwitch((m) => { interact.setMode(m); shelf.el.hidden = m !== 'build'; collection.el.hidden = m !== 'build'; landPlus.setVisible(m === 'build'); });
+  ui.append(modes.el, shelf.el, collection.el, dial.el);
   modes.set('view');
 
   // 生き物にカーソルを合わせると、名前と一言
@@ -400,6 +376,7 @@ async function start() {
     view.showFlowers(history.current.time.season !== 3);
     walkCamera(dt);
     glass.update(s.camera);
+    landPlus.tick(dt);
     debug.update(dt);
     interact.placeBar();
     buildingView.update(Date.now());

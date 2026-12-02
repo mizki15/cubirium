@@ -21,6 +21,8 @@ export const BOARD_THICK = 2.5;
 const BOARD_LIP = 3;
 /** ガラスの板の厚み */
 const GLASS_THICK = 1.2;
+/** ガラスを底板から浮かせる高さ（同じ高さの面のちらつきを防ぐ） */
+const GLASS_LIFT = 0.04;
 /** ケースの内側から底板のふちまで（ガラスの厚み＋底板のはみ出し） */
 export const BOARD_LIP_TOTAL = GLASS_THICK + BOARD_LIP;
 
@@ -84,15 +86,17 @@ export class GlassCase {
     const key = JSON.stringify(b);
     if (key === this.key) return;
     this.key = key;
-    const w = b.x1 - b.x0, h = b.y1 - b.y0, d = b.z1 - b.z0, t = GLASS_THICK;
-    const cx = (b.x0 + b.x1) / 2, cy = b.y0 + h / 2, cz = (b.z0 + b.z1) / 2;
+    // ガラスの下の面は、底板の上の面と同じ高さだとちらつく（z-fighting）ので、わずかに浮かせる
+    const lift = GLASS_LIFT;
+    const w = b.x1 - b.x0, h = b.y1 - b.y0 - lift, d = b.z1 - b.z0, t = GLASS_THICK;
+    const cx = (b.x0 + b.x1) / 2, cy = b.y0 + lift + h / 2, cz = (b.z0 + b.z1) / 2;
     // ガラス：四方の壁（底板の上に立つ）と天井。厚みのある板
     const shapes: [THREE.BufferGeometry, THREE.Vector3][] = [
       [new THREE.BoxGeometry(w + 2 * t, h, t), new THREE.Vector3(cx, cy, b.z0 - t / 2)],
       [new THREE.BoxGeometry(w + 2 * t, h, t), new THREE.Vector3(cx, cy, b.z1 + t / 2)],
       [new THREE.BoxGeometry(t, h, d), new THREE.Vector3(b.x0 - t / 2, cy, cz)],
       [new THREE.BoxGeometry(t, h, d), new THREE.Vector3(b.x1 + t / 2, cy, cz)],
-      [new THREE.BoxGeometry(w + 2 * t, t, d + 2 * t), new THREE.Vector3(cx, b.y1 + t / 2, cz)],
+      [new THREE.BoxGeometry(w + 2 * t, t, d + 2 * t), new THREE.Vector3(cx, b.y1 + lift + t / 2, cz)], // 天井も壁の上の面から浮かせる
     ];
     shapes.forEach(([g, c], i) => {
       const p = this.panels[i];

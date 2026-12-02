@@ -41,11 +41,12 @@ describe('道の線', () => {
     heights[153 + 150 * FRAME] = 8; // 水
     const w = { heights, waterLevel: 10 } as unknown as WorldData;
     const tool = pathTool(occupiedBy);
-    const t = { kind: 'path', width: 1 } as const;
+    const t = { kind: 'path', width: 1, type: 'cobble' } as const;
     let g = newGarden(1, () => 0.9);
     g = tool.place(t, 150, 150, 0, g, w, null, null)!;
     g = tool.place(t, 155, 150, 0, g, w, null, { x: 150, z: 150 })!;
     expect(g.paths).toHaveLength(1);
+    expect(g.paths[0].type).toBe('cobble'); // 道の種類（石畳）
     expect(g.paths[0].cols).toHaveLength(5); // 150〜155 の 6 列から、水の 1 列を飛ばす
     expect(tool.place(t, 155, 150, 0, g, w, null, { x: 155, z: 150 })).toBeNull();
     // 新しいなぞりは、別の道

@@ -65,6 +65,11 @@ describe('選んだ場所の情報と、AI に渡す文', () => {
     expect(kaiPrompt('石の橋')).toContain('2-3 times');
   });
 
+  it('AI に頼む文には、ありがちなミス（ちらつく重なり・左右の裏返し・屋根の向きなど）を避ける決まりが入る', () => {
+    const t = kaiPrompt('赤い屋根の家');
+    for (const k of ['No z-fighting', 'No mirroring mistakes', 'Roof direction', 'Nothing floats', 'Checklist before you output']) expect(t).toContain(k);
+  });
+
   it('できた建物が場所に合うか：足が # の上だけ、外形が地図の中、高さが上限まで', () => {
     // 原点は真ん中の列 (106, 102)。両岸に柱を立て、川の上は床だけ（地面に着かない）
     const ok = design([

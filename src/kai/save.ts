@@ -20,6 +20,7 @@ const isObj = (v: unknown): v is Obj => typeof v === 'object' && v !== null && !
 const num = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 const str = (v: unknown): v is string => typeof v === 'string';
 import { ALL_PLOTS, FRAME, START_PLOT } from '../world/plots';
+import { PATHS, type PathKind } from '../game/paths';
 
 /** 枠の中の座標・列か */
 const inFrame = (v: unknown): v is number => num(v) && v >= 0 && v < FRAME;
@@ -37,7 +38,8 @@ const plant = (v: unknown): PlacedPlant | null =>
   isObj(v) && str(v.id) && PLANT_KINDS.includes(v.kind as PlantKind) && inFrame(v.x) && inFrame(v.z) && num(v.rot) && num(v.scale)
     ? { id: v.id, kind: v.kind as PlantKind, x: v.x, z: v.z, rot: v.rot, scale: v.scale } : null;
 const path = (v: unknown): PlacedPath | null =>
-  isObj(v) && str(v.id) && Array.isArray(v.cols) && v.cols.every(colInFrame) && v.cols.length > 0 ? { id: v.id, cols: [...(v.cols as number[])] } : null;
+  isObj(v) && str(v.id) && Array.isArray(v.cols) && v.cols.every(colInFrame) && v.cols.length > 0
+    ? { id: v.id, cols: [...(v.cols as number[])], ...(PATHS.some((p) => p.id === v.type) ? { type: v.type as PathKind } : {}) } : null;
 const building = (v: unknown): PlacedBuilding | null =>
   isObj(v) && str(v.id) && str(v.designId) && Number.isInteger(v.x) && Number.isInteger(v.z) && inFrame(v.x) && inFrame(v.z) && num(v.rot) && num(v.placedAt)
     ? { id: v.id, designId: v.designId, x: v.x, z: v.z, rot: v.rot, placedAt: v.placedAt, ...(Number.isInteger(v.ground) && (v.ground as number) > 0 && (v.ground as number) < 256 ? { ground: v.ground as number } : {}) } : null;

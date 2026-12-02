@@ -66,7 +66,7 @@ export function pathTool(taken: (g: GardenState) => Set<number>): ToolHandler {
         return { ...g, paths: g.paths.map((p) => (p.id === current ? { ...p, cols: [...p.cols, ...cs] } : p)) };
       }
       current = newId('path');
-      return { ...g, paths: [...g.paths, { id: current, cols: cs }] };
+      return { ...g, paths: [...g.paths, { id: current, cols: cs, type: tool.type }] };
     },
   };
 }

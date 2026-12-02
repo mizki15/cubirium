@@ -97,15 +97,47 @@ export const CLEAR_RADIUS = 1;
 export function clearTool(decorCols: () => ReadonlySet<number>): ToolHandler {
   return {
     drag: true,
-    preview: (_t, x, z) => ({ cols: brushCols(x, z, CLEAR_RADIUS), ok: true }),
+    preview: (t, x, z) => ({ cols: brushCols(x, z, t.kind === 'clear' && t.one ? 0 : CLEAR_RADIUS), ok: true }),
     place(tool, x, z, _rot, g) {
       if (tool.kind !== 'clear') return null;
-      const cols = brushCols(x, z, CLEAR_RADIUS), set = new Set(cols);
+      // ひとつずつ（one）の時はその列だけ
+      const cols = brushCols(x, z, tool.one ? 0 : CLEAR_RADIUS), set = new Set(cols);
       const plants = g.plants.filter((p) => !set.has(colOf(p.x, p.z)));
       const have = new Set(g.cleared), dec = decorCols();
       const add = cols.filter((c) => dec.has(c) && !have.has(c));
       if (plants.length === g.plants.length && !add.length) return null;
       return { ...g, plants, cleared: add.length ? [...g.cleared, ...add] : g.cleared };
+    },
+  };
+}
+
+/**
+ * 列 cols の木と花を消す（建物を置く・整地する時）。植えた物は一覧から消し、
+ * 生えている木と花（decor：今それがある列）は伐採した列として覚える。何も無ければ同じ状態を返す
+ */
+export function clearUnder(g: GardenState, cols: readonly number[], decor: ReadonlySet<number>): GardenState {
+  const set = new Set(cols);
+  const plants = g.plants.filter((p) => !set.has(colOf(p.x, p.z)));
+  const have = new Set(g.cleared);
+  const add = cols.filter((c) => decor.has(c) && !have.has(c));
+  if (plants.length === g.plants.length && !add.length) return g;
+  return { ...g, plants, cleared: add.length ? [...g.cleared, ...add] : g.cleared };
+}
+
+/** ひとつずつ植える：右クリック（なぞると通った列ごと）でその列に 1 本。木はとなり合わない */
+export function plantOneTool(buildingCols: (g: GardenState) => number[]): ToolHandler {
+  return {
+    drag: true,
+    preview: (_t, x, z, _r, g, w) => ({ cols: [x + z * FRAME], ok: free(w, x + z * FRAME, occupied(g, buildingCols)) }),
+    place(tool, x, z, _rot, g, w) {
+      if (tool.kind !== 'plantOne') return null;
+      const c = x + z * FRAME, taken = occupied(g, buildingCols);
+      if (!free(w, c, taken)) return null;
+      const tree = tool.plant !== 'flower';
+      if (tree && g.plants.some((p) => p.kind !== 'flower' && [1, -1, FRAME, -FRAME].includes(colOf(p.x, p.z) - c))) return null;
+      const r = Math.random;
+      const p: PlacedPlant = { id: newId('plant'), kind: tool.plant, x: x + (tree ? 0.5 : 0.2 + r() * 0.6), z: z + (tree ? 0.5 : 0.2 + r() * 0.6), rot: tree ? Math.floor(r() * 4) * (Math.PI / 2) : r() * Math.PI * 2, scale: (tree ? 0.85 : 0.8) + r() * 0.35 };
+      return { ...g, plants: [...g.plants, p] };
     },
   };
 }

@@ -3,7 +3,7 @@ import { createWorld, type World } from '../world/terrain';
 import { DIRT, GRASS, WATER } from '../world/blocks';
 import { FRAME, START_PLOT, plotRect } from '../world/plots';
 import { seededRand } from './terrain/shapes';
-import { clearTool, scatter } from './brush';
+import { clearTool, clearUnder, plantOneTool, scatter } from './brush';
 import { newGarden } from './state';
 
 const R = plotRect(START_PLOT);
@@ -65,4 +65,26 @@ describe('木と花のブラシ', () => {
     expect(next.cleared).toEqual([col(CX + 1, CZ)]);
     expect(clearTool(() => decor).place({ kind: 'clear' }, CX, CZ, 0, next, w, null)).toBeNull();
   });
+
+  it('その列の木と花を消す（植えた物は一覧から、生えている物は伐採した列に）', () => {
+    const g = { ...newGarden(1, () => 0.9), plants: [{ id: 'a', kind: 'flower' as const, x: CX + 0.5, z: CZ + 0.5, rot: 0, scale: 1 }, { id: 'b', kind: 'flower' as const, x: CX + 9.5, z: CZ + 0.5, rot: 0, scale: 1 }] };
+    const next = clearUnder(g, [col(CX, CZ), col(CX + 1, CZ)], new Set([col(CX + 1, CZ), col(CX + 5, CZ)]));
+    expect(next.plants.map((p) => p.id)).toEqual(['b']);
+    expect(next.cleared).toEqual([col(CX + 1, CZ)]);
+    // 何も無ければ同じ状態のまま
+    expect(clearUnder(g, [col(CX + 3, CZ)], new Set())).toBe(g);
+  });
+
+  it('ひとつずつ植える：その列に 1 本。物がある列・木のとなりには植えない', () => {
+    const w = flat(), t = plantOneTool(() => []);
+    let g = newGarden(1, () => 0.9);
+    g = t.place({ kind: 'plantOne', plant: 'broadleaf' }, CX, CZ, 0, g, w, null, null)!;
+    expect(g.plants).toHaveLength(1);
+    expect(Math.floor(g.plants[0].x)).toBe(CX);
+    expect(t.place({ kind: 'plantOne', plant: 'conifer' }, CX, CZ, 0, g, w, null, null)).toBeNull(); // 同じ列
+    expect(t.place({ kind: 'plantOne', plant: 'conifer' }, CX + 1, CZ, 0, g, w, null, null)).toBeNull(); // 木のとなり
+    const f = t.place({ kind: 'plantOne', plant: 'flower' }, CX + 1, CZ, 0, g, w, null, null)!; // 花は木のとなりでもよい
+    expect(f.plants).toHaveLength(2);
+  });
 });
+
