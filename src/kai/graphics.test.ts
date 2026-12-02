@@ -15,8 +15,8 @@ describe('グラフィックの設定', () => {
   it('保存した設定を読み、知らない値なら端末に合わせた初期値', () => {
     const st = (v: string | null) => ({ getItem: () => v }) as unknown as Storage;
     expect(loadGraphics(st('toonLow'), false)).toBe('toonLow');
-    expect(loadGraphics(st('ultra'), false)).toBe('realHigh');
-    expect(loadGraphics(st(null), true)).toBe<GraphicsId>('realMid');
-    expect(defaultGraphics(false)).toBe('realHigh');
+    expect(loadGraphics(st('ultra'), false)).toBe('toonHigh');
+    expect(loadGraphics(st(null), true)).toBe<GraphicsId>('toonLow');
+    expect(defaultGraphics(false)).toBe('toonHigh');
   });
 });

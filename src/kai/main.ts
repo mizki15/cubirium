@@ -261,6 +261,8 @@ async function start() {
   const aiPanel = new AiPanel(shelfStore);
   // 選んだ場所に置く前に、半透明の見本と「ここに置く／やめる」の帯で確かめる（窓は隠し、やめたら戻す）
   const confirmAt = new ConfirmPlace(ui);
+  // 「戻る」：選んだ場所と言葉のまま、場所選びの ③ に戻る
+  aiPanel.onBack = (site, idea) => { shelf.setTool({ kind: 'site' }); siteSel.resume(site, idea); };
   aiPanel.onPreviewAt = (id, o) => {
     const d = shelfStore.design(id);
     if (!world || !d) return;
@@ -297,8 +299,9 @@ async function start() {
       const t = shelf.current;
       if (t?.kind === 'building' && t.designId === id) shelf.setTool(null);
     },
-    askSite: () => shelf.setTool({ kind: 'site' }),
-    askAi: () => aiPanel.openDesignOnly(),
+    // 2 つの画面が重ならないよう、片方を開く時はもう片方を閉じる
+    askSite: () => { aiPanel.close(); shelf.setTool({ kind: 'site' }); },
+    askAi: () => { if (shelf.current?.kind === 'site') shelf.setTool(null); aiPanel.openDesignOnly(); },
   });
   // 土地を広げる「＋」（机の上。クリックでその区画を開く）
   const landPlus = new LandPlus(s.camera, s.renderer.domElement, (p) => { history.push({ ...history.current, plots: history.current.plots | (1 << p) }); changed(); });
@@ -324,8 +327,12 @@ async function start() {
     onEnter: () => { modeBeforePhoto = modes.mode; modes.set('view'); },
     onExit: () => modes.set(modeBeforePhoto),
   });
-  ui.append(modes.el, shelf.el, collection.el, dial.el, guide.el);
-  modes.set('view');
+  // 上の真ん中：時刻と季節・眺める／つくる・UI なし・キャプチャを 1 つの帯に
+  const topBar = document.createElement('div');
+  topBar.className = 'topBar panel';
+  topBar.append(dial.el, modes.el);
+  ui.append(topBar, shelf.el, collection.el, guide.el);
+  modes.set('build');
 
   // 生き物にカーソルを合わせると、名前と一言
   const tip = document.createElement('div');
@@ -371,6 +378,7 @@ async function start() {
 
   // タイトル画面と Esc のメニュー
   s.controls.autoRotateSpeed = 0.6;
+  let titleWas = false;
   const menus = new Menus({
     hasSave: saved !== null,
     newGarden: () => {
@@ -405,7 +413,8 @@ async function start() {
     debug: { shown: () => debug.shown, set: (on) => debug.set(on) },
     onTitle: (shown) => {
       s.controls.autoRotate = shown;
-      if (shown) { modes.set('view'); aiPanel.close(); }
+      // タイトルの間は眺めるだけ。タイトルから始める時は「つくる」で始める（Esc のメニューを閉じた時は変えない）
+      if (shown) { modes.set('view'); aiPanel.close(); titleWas = true; } else if (titleWas) { titleWas = false; modes.set('build'); }
     },
   });
   ui.append(menus.root);

@@ -24,7 +24,7 @@ export type Tool =
   | { kind: 'building'; designId: string };
 
 export type ShelfTab = 'shape' | 'plant' | 'path';
-const TAB_NAMES: Record<ShelfTab, string> = { shape: '地形', plant: '木と花', path: '道' };
+const TAB_NAMES: Record<ShelfTab, string> = { shape: '地形', plant: '植物', path: '道' };
 const SIZE_NAMES: Record<ShapeSize, string> = { s: '小', m: '中', l: '大' };
 export const PLANT_NAMES: Record<PlantKind, string> = { broadleaf: '広葉樹', conifer: '針葉樹', flower: '花' };
 const PATH_ICON: Record<PathKind, IconName> = { dirt: 'path-dirt', gravel: 'path-gravel', cobble: 'path-cobble', plank: 'path-plank', brick: 'path-brick' };

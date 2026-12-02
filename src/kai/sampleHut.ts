@@ -1,5 +1,5 @@
 /**
- * 棚に最初から入れておく見本の小屋。文面は src/build/aiPrompt.ts の例（EXAMPLE）と同じもの
+ * 前に棚に最初から入れていた見本の小屋（今は入れない。前の保存から外すのと、テストの小さな建物に使う）。文面は src/build/aiPrompt.ts の例（EXAMPLE）と同じもの
  * （今の版のファイルは書き換えないので、ここに写した）
  */
 import { parseBuilding, type BuildingDesign } from '../build/geoParse';

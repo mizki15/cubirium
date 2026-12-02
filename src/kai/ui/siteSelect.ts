@@ -136,9 +136,21 @@ export class SiteSelector {
   setActive(on: boolean) {
     if (on === this.active) return;
     this.active = on;
-    if (on) { this.step = 'select'; this.cells.clear(); this.height = SITE_HEIGHT.start; this.undo.clear(); this.painting = false; }
+    if (on) { this.step = 'select'; this.cells.clear(); this.height = SITE_HEIGHT.start; this.undo.clear(); this.painting = false; this.idea = ''; }
     this.redraw();
   }
+
+  /** AI の窓の「戻る」：選んだ場所・高さ・言葉のまま ③ に戻る（道具を持たせた後に呼ぶ） */
+  resume(site: Site, idea: string) {
+    this.cells = new Set(site.cells);
+    this.height = site.height;
+    this.step = 'ask';
+    this.idea = idea;
+    this.undo.clear();
+    this.redraw();
+  }
+  /** ③ の欄に入れておく言葉 */
+  private idea = '';
 
   /** 選んだ場所。水の上のマスは足を着けられないので外す（地図には水として出る。足場の数にも数えない） */
   get site(): Site {
@@ -193,7 +205,8 @@ export class SiteSelector {
         el('div', { className: 'hint' }, '右ボタンを押したまま上下に動かすと、高さが変わります'),
       );
     } else {
-      const idea = el('textarea', { rows: 2, placeholder: '例：苔むした石の橋' });
+      const idea = el('textarea', { rows: 2, placeholder: '例：苔むした石の橋', value: this.idea });
+      idea.addEventListener('input', () => { this.idea = idea.value; });
       const send = () => {
         if (!idea.value.trim()) { idea.focus(); return; }
         this.d.request(this.site, idea.value.trim());

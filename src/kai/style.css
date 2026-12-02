@@ -38,7 +38,11 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #2a241e; fon
 h1, h2, h3 { font-weight: 600; letter-spacing: 0.12em; }
 
 /* 眺める・つくる */
-.modes { position: absolute; top: 14px; right: 14px; padding: 4px; }
+/* 上の真ん中の帯（時刻と季節・モード）。中の 2 つは面を持たず、細い線で分ける */
+.topBar { position: absolute; top: 14px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; padding: 4px 6px; white-space: nowrap; }
+.topBar > .panel { background: none; backdrop-filter: none; border: 0; box-shadow: none; }
+.topBar > .modes { border-left: 1px solid var(--line); border-radius: 0; margin-left: 6px; padding: 0 0 0 6px; }
+.modes { padding: 4px; }
 .modes button.iconBtn { padding: 4px 9px; }
 
 /* UI なし・キャプチャ：画面の UI を隠す */
@@ -56,7 +60,7 @@ body.bare #ui > :not(.bareNote):not(.shotFlash), body.capture #ui > :not(.captur
 @keyframes shotFlash { from { opacity: 0.75; } to { opacity: 0; } }
 
 /* 地形・木と花・道の棚：画面の右（眺める／つくるの下） */
-.shelf { position: absolute; right: 14px; top: 64px; width: 248px; max-height: calc(100vh - 290px); overflow-y: auto; box-sizing: border-box; padding: 10px; }
+.shelf { position: absolute; right: 14px; top: 14px; width: 248px; max-height: calc(100vh - 290px); overflow-y: auto; box-sizing: border-box; padding: 10px; }
 .shelf .tabs { display: flex; gap: 2px; border-bottom: 1px solid var(--line); padding-bottom: 6px; margin-bottom: 8px; }
 .shelf .tabs button { flex: 1; font-size: 14px; padding: 4px 0; }
 .shelf .tabs button.on { background: transparent; color: var(--accent); border-color: transparent; border-bottom: 2px solid var(--accent); border-radius: 0; }
@@ -92,10 +96,10 @@ body.night .collection .grid { scrollbar-color: rgba(230, 215, 190, 0.25) transp
 .collection .card:hover .del { opacity: 1; }
 
 /* 時刻と季節（画面の中央下に、1 行で） */
-.clock { position: absolute; left: 50%; top: 14px; transform: translateX(-50%); font-size: 13px; display: flex; align-items: center; gap: 4px; padding: 6px 12px; white-space: nowrap; }
+.clock { font-size: 13px; display: flex; align-items: center; gap: 4px; padding: 2px 4px; white-space: nowrap; }
 .clock > div { display: flex; align-items: center; gap: 2px; }
 .clock > div + div { border-left: 1px solid var(--line); padding-left: 8px; margin-left: 4px; }
-.clock input[type=range] { width: 150px; accent-color: var(--accent); }
+.clock input[type=range] { width: 120px; accent-color: var(--accent); }
 .clock .time { font-variant-numeric: tabular-nums; min-width: 3.2em; }
 .clock .real { font-size: 12px; color: var(--muted); padding: 3px 10px; border-radius: 999px; border: 1px solid var(--line); margin-left: 4px; }
 .clock .real.on { color: var(--paper-solid); background: var(--accent); border-color: var(--accent); }
@@ -128,6 +132,8 @@ button .icon.after { margin: 0 0 0 0.35em; }
 .aiPanel { position: absolute; bottom: 14px; left: 50%; transform: translateX(-50%); width: min(660px, calc(100vw - 32px)); max-height: calc(100vh - 84px); overflow: auto; padding: 18px 20px; }
 .aiPanel textarea, .aiPanel input { width: 100%; margin: 4px 0; }
 .aiPanel .ideaWrap { position: relative; }
+.aiPanel textarea.fixed { background: var(--hover); color: var(--muted); cursor: default; }
+.aiHead .headBtns { display: flex; align-items: center; gap: 2px; }
 .aiPanel .ideaWrap textarea { width: 100%; box-sizing: border-box; }
 /* 「コピー済み」の吹き出し（言葉の欄の右上） */
 .aiPanel .bubble { position: absolute; right: 6px; top: -30px; background: var(--ink); color: var(--paper-solid); font-size: 12px; padding: 4px 10px; border-radius: 6px; pointer-events: none; animation: bubbleIn 0.18s ease-out; transition: opacity 0.4s; }
@@ -203,3 +209,11 @@ body.night .aiCard { background: rgba(20, 18, 15, 0.4); }
 .guide .icon.mouse { width: 18px; height: 18px; filter: drop-shadow(0 0 1px rgba(20, 14, 8, 1)) drop-shadow(0 0 3px rgba(20, 14, 8, 0.7)); }
 .guide kbd { font: 11px/1 var(--font); min-width: 1.2em; text-align: center; padding: 3px 5px 2px; border: 1px solid rgba(246, 241, 232, 0.6); border-bottom-width: 2px; border-radius: 3px; background: rgba(30, 22, 14, 0.45); box-shadow: 0 1px 2px rgba(20, 14, 8, 0.5); }
 .guide .sep { opacity: 0.7; padding: 0 1px; }
+
+/* 上の帯は、左のコレクションと右の棚の間に収まるよう詰める */
+.topBar button { letter-spacing: 0.02em; margin: 1px; }
+.topBar .clock input[type=range] { width: 64px; }
+.topBar .clock .seasons button { padding: 4px 6px; }
+.topBar .clock .real { padding: 3px 8px; }
+.topBar .modes button { padding: 5px 8px; }
+.topBar .modes button.iconBtn { padding: 4px 7px; }

@@ -34,8 +34,8 @@ export const GRAPHICS_NAMES: Record<GraphicsId, string> = {
 
 export const GRAPHICS_KEY = 'kai:graphics';
 
-/** 端末に合わせた初期値（WebGL2 やスマホは「中」） */
-export const defaultGraphics = (light: boolean): GraphicsId => (light ? 'realMid' : 'realHigh');
+/** 初期値はトゥーン：高（WebGL2 やスマホなど軽くしたい端末はトゥーン：低） */
+export const defaultGraphics = (light: boolean): GraphicsId => (light ? 'toonLow' : 'toonHigh');
 
 export function loadGraphics(store: Storage, light: boolean): GraphicsId {
   const v = store.getItem(GRAPHICS_KEY);
