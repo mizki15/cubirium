@@ -106,9 +106,9 @@ export class AiPanel {
     );
   }
 
-  /** 作ってほしいものの欄。場所を選んで頼んだ時は、その時の言葉で固定する（直す時は「戻る」で場所選びへ） */
+  /** 作ってほしいものの欄（1 行）。場所を選んで頼んだ時は、その時の言葉で固定する（直す時は「戻る」で場所選びへ） */
   private ideaBox() {
-    const idea = el('textarea', { rows: 2, placeholder: '作ってほしいもの（例：赤い屋根の小さなパン屋）', value: this.pendingIdea || this.ideaDraft });
+    const idea = el('input', { className: 'idea', placeholder: '作ってほしいもの（例：赤い屋根の小さなパン屋）', value: this.pendingIdea || this.ideaDraft });
     idea.addEventListener('input', () => { this.ideaDraft = idea.value; });
     if (this.site) {
       idea.readOnly = true;
@@ -118,7 +118,7 @@ export class AiPanel {
     return idea;
   }
 
-  /** 言葉の欄の右上に、吹き出しで短く知らせる */
+  /** ボタンの右に、吹き出しで短く知らせる */
   private bubble(wrap: HTMLElement, text: string) {
     wrap.querySelector('.bubble')?.remove();
     const b = el('span', { className: 'bubble' }, text);
@@ -161,7 +161,7 @@ export class AiPanel {
     };
     // 場所を選んで頼んだ時は、すぐ作り始める
     if (this.site && this.pendingIdea) { this.pendingIdea = ''; setTimeout(() => go.click(), 0); }
-    // Enter で作り始める（改行は Shift+Enter）
+    // Enter で作り始める
     idea.addEventListener('keydown', (e) => { if (isSubmitEnter(e)) { e.preventDefault(); if (!go.disabled) go.click(); } });
     return el('div', {}, idea, go, status, results);
   }
@@ -207,7 +207,7 @@ export class AiPanel {
   private copyPaste() {
     const idea = this.ideaBox();
     const copy = el('button', {}, icon('key-copy'), '① AI に頼む文をコピー');
-    const wrap = el('div', { className: 'ideaWrap' }, idea);
+    const wrap = el('div', { className: 'copyRow' }, copy);
     const paste = el('textarea', { rows: 4, placeholder: '② AI の返事をここに貼る', value: this.pasteDraft });
     const status = el('p', { className: 'hint' }, this.site && this.copied ? COPIED_MESSAGE : '');
     const result = el('div', { className: 'aiResults' });
@@ -222,7 +222,7 @@ export class AiPanel {
       status.textContent = COPIED_MESSAGE;
       this.bubble(wrap, 'コピー済み');
     };
-    // Enter でコピー（改行は Shift+Enter）
+    // Enter でコピー
     idea.addEventListener('keydown', (e) => { if (isSubmitEnter(e)) { e.preventDefault(); copy.click(); } });
     if (this.site && this.copied) setTimeout(() => this.bubble(wrap, 'コピー済み'), 0);
     copyFix.onclick = async () => { await navigator.clipboard.writeText(fixText); status.textContent = 'コピーしました。同じ会話に貼って直してもらってください'; };
@@ -253,6 +253,6 @@ export class AiPanel {
     };
     // 前に貼った返事があれば、もう一度読む
     if (this.pasteDraft.trim()) setTimeout(() => paste.dispatchEvent(new Event('input')), 0);
-    return el('div', {}, wrap, copy, paste, copyFix, status, result);
+    return el('div', {}, idea, wrap, paste, copyFix, status, result);
   }
 }

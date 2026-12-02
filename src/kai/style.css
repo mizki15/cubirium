@@ -130,15 +130,15 @@ button .icon.after { margin: 0 0 0 0.35em; }
 /* AI の窓 */
 .aiPanel { position: absolute; bottom: 14px; left: 50%; transform: translateX(-50%); width: min(660px, calc(100vw - 32px)); max-height: calc(100vh - 84px); overflow: auto; padding: 18px 20px; }
 .aiPanel textarea, .aiPanel input { width: 100%; margin: 4px 0; }
-.aiPanel .ideaWrap { position: relative; }
-.aiPanel textarea.fixed { background: var(--hover); color: var(--muted); cursor: default; }
+.aiPanel input.idea.fixed { background: var(--hover); color: var(--muted); cursor: default; }
 .aiHead .headBtns { display: flex; align-items: center; gap: 2px; }
-.aiPanel .ideaWrap textarea { width: 100%; box-sizing: border-box; }
 /* 「コピー済み」の吹き出し（言葉の欄の右上） */
-.aiPanel .bubble { position: absolute; right: 6px; top: -30px; background: var(--ink); color: var(--paper-solid); font-size: 12px; padding: 4px 10px; border-radius: 6px; pointer-events: none; animation: bubbleIn 0.18s ease-out; transition: opacity 0.4s; }
-.aiPanel .bubble::after { content: ''; position: absolute; right: 16px; bottom: -5px; border: 5px solid transparent; border-bottom: 0; border-top-color: var(--ink); }
+.aiPanel input.idea { display: block; box-sizing: border-box; height: 32px; }
+.aiPanel .copyRow { position: relative; display: inline-block; }
+.aiPanel .bubble { position: absolute; left: calc(100% + 10px); top: 50%; margin-top: -13px; white-space: nowrap; background: var(--ink); color: var(--paper-solid); font-size: 12px; padding: 4px 10px; border-radius: 6px; pointer-events: none; animation: bubbleIn 0.18s ease-out; transition: opacity 0.4s; }
+.aiPanel .bubble::after { content: ''; position: absolute; left: -5px; top: 50%; margin-top: -5px; border: 5px solid transparent; border-left: 0; border-right-color: var(--ink); }
 .aiPanel .bubble.gone { opacity: 0; }
-@keyframes bubbleIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+@keyframes bubbleIn { from { opacity: 0; transform: translateX(-4px); } to { opacity: 1; transform: none; } }
 .aiHead { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; padding-bottom: 8px; border-bottom: 1px solid var(--line); }
 .aiHead b { font-size: 16px; letter-spacing: 0.1em; font-weight: 600; }
 .aiResults { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 8px; }

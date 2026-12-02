@@ -72,7 +72,7 @@ export class LandPlus {
     this.key = plots;
     for (const it of this.items) { this.group.remove(it.mesh); it.mat.dispose(); }
     this.items = plusSpots(plots).map((s, i) => {
-      const mat = new THREE.MeshPhysicalMaterial({ color: 0xffffff, transparent: true, opacity: 0.42, roughness: 0.25, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.1, emissive: 0xffffff, emissiveIntensity: 0.12, depthWrite: false });
+      const mat = new THREE.MeshPhysicalMaterial({ color: 0xffffff, transparent: true, opacity: 0.3, roughness: 0.25, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.1, emissive: 0xffffff, emissiveIntensity: 0.12, depthWrite: false });
       const mesh = new THREE.Mesh(this.geo, mat);
       mesh.position.set(s.x, -BOARD_THICK + THICK / 2 + LIFT, s.z);
       mesh.userData.plot = s.plot;
@@ -125,7 +125,7 @@ export class LandPlus {
       it.mesh.position.y = -BOARD_THICK + THICK / 2 + LIFT + Math.sin(this.t * 1.2 + it.phase) * 0.25;
       const k = THREE.MathUtils.lerp(it.mesh.scale.x, on ? 1.15 : 1, Math.min(1, dt * 10));
       it.mesh.scale.setScalar(k);
-      it.mat.opacity = THREE.MathUtils.lerp(it.mat.opacity, on ? 0.78 : 0.42, Math.min(1, dt * 10));
+      it.mat.opacity = THREE.MathUtils.lerp(it.mat.opacity, on ? 0.66 : 0.3, Math.min(1, dt * 10));
     }
   }
 }

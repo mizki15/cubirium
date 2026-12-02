@@ -42,6 +42,7 @@ import { Fireflies } from '../creatures/fireflies';
 import { SKY } from '../render/sky';
 import type { Placement } from '../world/terrain';
 import { GRAPHICS, GRAPHICS_KEY, loadGraphics, type GraphicsId } from './graphics';
+import { allowsContextMenu } from './ui/contextMenu';
 import { Menus } from './ui/menus';
 import { setupCameraInput } from './cameraInput';
 import { Collection } from './ui/collection';
@@ -68,6 +69,8 @@ if (import.meta.env.PROD && 'serviceWorker' in navigator) {
 async function start() {
   const app = document.getElementById('app')!;
   const ui = document.getElementById('ui')!;
+  // 右クリックでブラウザのメニューを出さない（文字を書く欄だけは出す）
+  document.addEventListener('contextmenu', (e) => { if (!allowsContextMenu(e.target)) e.preventDefault(); });
   const s = await createScene(app);
   loading.gpuReady();
   const view = new TerrainView();
