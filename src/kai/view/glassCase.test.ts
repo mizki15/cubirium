@@ -28,8 +28,11 @@ describe('ガラスのケースの大きさ', () => {
     expect(panelFade(0.2)).toBe(0); // 少しでもこちらを向いていれば透明
     expect(panelFade(-0.2)).toBe(1); // 奥の板
     expect(panelFade(-1)).toBe(1);
-    expect(panelFade(0)).toBeGreaterThan(0); // 真横の板は、切り替わりの途中（ちらつかないよう、なめらかに）
-    expect(panelFade(0)).toBeLessThan(1);
+    // 板の面より少しでもカメラ側なら透明（板にとても寄って、真ん中から横にずれた所から見ても）
+    expect(panelFade(0.001)).toBe(0);
+    expect(panelFade(0)).toBe(0);
+    expect(panelFade(-0.05)).toBeGreaterThan(0); // 奥側で真横に近い板は、切り替わりの途中（ちらつかないよう、なめらかに）
+    expect(panelFade(-0.05)).toBeLessThan(1);
   });
 });
 

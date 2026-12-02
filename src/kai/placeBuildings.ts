@@ -85,6 +85,11 @@ function fits(shelf: ShelfStore, g: GardenState, w: WorldData, b: Omit<PlacedBui
   return { cols, ok: true, ground: plan.ground, reason: undefined as string | undefined };
 }
 
+/** 置けるか・置いた時の底の高さ・置けない理由（置く前の半透明の見本に使う） */
+export function buildingFit(shelf: ShelfStore, g: GardenState, w: WorldData, b: Omit<PlacedBuilding, 'id' | 'placedAt'>, except?: string, decor: Decor = noDecor) {
+  return fits(shelf, g, w, b, except, decor);
+}
+
 /** 建物を (x, z) に置いた状態（足元の木と花は消す）。置けなければ null */
 export function placeBuilding(shelf: ShelfStore, g: GardenState, w: WorldData, designId: string, x: number, z: number, rot: number, decor: Decor = noDecor): GardenState | null {
   const f = fits(shelf, g, w, { designId, x, z, rot }, undefined, decor);

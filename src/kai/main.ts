@@ -18,12 +18,16 @@ import { ClockDial } from './ui/clockDial';
 import { Ghost } from './ui/ghost';
 import { Interact } from './ui/interact';
 import { createModeSwitch } from './ui/modes';
+import { Photo } from './ui/photo';
+import { loadLampAt, setupLampDrag } from './lampDrag';
 import { shapePlaceable, shapeTool } from './placeShapes';
 import { clearTool, occupied, plantOneTool, plantPlaceable, plantTool } from './brush';
 import { pathEraseTool, pathPlaceable, pathTool } from './paths';
 import { ShelfStore } from './shelfStore';
 import { BuildingView } from './view/buildingView';
-import { buildingColsOf, buildingFlats, buildingPlaceable, buildingTool, placeBuilding, placeReason } from './placeBuildings';
+import { BuildingPreview } from './view/buildingPreview';
+import { ConfirmPlace } from './ui/confirmPlace';
+import { buildingColsOf, buildingFit, buildingFlats, buildingPlaceable, buildingTool, placeBuilding, placeReason } from './placeBuildings';
 import { blockTool, levelTool, waterTool } from './level';
 import type { Flat } from './terrain/shapes';
 import { AiPanel, thumbFor } from './ui/aiPanel';
@@ -40,7 +44,7 @@ import { SiteSelector } from './ui/siteSelect';
 import { sitePrompt } from './site';
 import { Loading } from './ui/loading';
 import { GlassCase, caseBox, type CaseBox } from './view/glassCase';
-import { buildingBase } from './buildings';
+import { baseHeight, buildingBase } from './buildings';
 import { DebugPanel } from './ui/debug';
 import { DeskLamp } from './view/deskLamp';
 import { DeskClutter } from './view/clutterView';
@@ -158,6 +162,9 @@ async function start() {
   s.scene.add(glass.group);
   // 机の上のデスクランプ（夜に箱庭を照らす。点け消しは設定で選ぶ）
   const lamp = new DeskLamp();
+  // 右ボタンでつかんで机の上を動かせる（置いた所は覚えておく。いつも箱庭を向く）
+  lamp.moveTo(loadLampAt(localStorage));
+  setupLampDrag(s, lamp, localStorage, () => !menus.open);
   s.scene.add(lamp.group);
   let lampMode: LampMode = loadLampMode(localStorage);
   // 机の上の小物（ケースのまわりに乱雑に。大きさはランプと同じ縮尺）
@@ -194,21 +201,48 @@ async function start() {
     request: (site, idea) => { if (world) aiPanel.openForSite(sitePrompt(site, world), site, idea); },
     done: () => shelf.setTool(null),
   });
+  // 建物の半透明の見本（建物を持っている時・動かす時・AI の案を選んだ場所に置く前）
+  const buildingPreview = new BuildingPreview();
+  s.garden.add(buildingPreview.group);
+  let confirming = false;
+  const showBuildingPreview = (b: { designId: string; x: number; z: number; rot: number } | null, except?: string, force = false) => {
+    if (confirming && !force) return; // 置く前の確かめの間は、その見本のまま
+    const d = b && shelfStore.design(b.designId);
+    if (!b || !d || !world) { buildingPreview.hide(); return; }
+    const f = buildingFit(shelfStore, history.current, world, b, except, () => decorCols);
+    buildingPreview.show(d, b.x, b.z, b.rot, f.ok ? f.ground : baseHeight(world.heights, f.cols), world.size, f.ok);
+  };
   const interact = new Interact({
-    scene: s, history, world: () => world, ghost, shelf, uiRoot: ui, changed,
+    scene: s, history, world: () => world, ghost, shelf, uiRoot: ui, changed, buildingPreview: showBuildingPreview,
     placeables: [buildingPlaceable(shelfStore, () => decorCols), shapePlaceable((id) => shelfStore.design(id)), plantPlaceable(buildingCols), pathPlaceable],
     tools: { building: buildingTool(shelfStore, () => decorCols), shape: shapeTool((id) => shelfStore.design(id)), plant: plantTool(buildingCols), path: pathTool((g) => occupied(g, buildingCols)), level: levelTool(() => decorCols), clear: clearTool(() => decorCols), site: siteSel.handler,
       water: waterTool(() => decorCols, (g) => new Set([...buildingCols(g), ...g.paths.flatMap((p) => p.cols)])), block: blockTool(() => decorCols), plantOne: plantOneTool(buildingCols), pathErase: pathEraseTool() },
   });
   // AI に頼む窓
   const aiPanel = new AiPanel(shelfStore);
-  aiPanel.onPlaceAt = (id, o) => {
-    if (!world) return 'まだ箱庭を組み立てています';
-    const next = placeBuilding(shelfStore, history.current, world, id, o.x, o.z, 0, () => decorCols);
-    if (!next) return placeReason(shelfStore, history.current, world, id, o.x, o.z, 0, () => decorCols) ?? '置けません';
-    history.push(next);
-    changed();
-    return null;
+  // 選んだ場所に置く前に、半透明の見本と「ここに置く／やめる」の帯で確かめる（窓は隠し、やめたら戻す）
+  const confirmAt = new ConfirmPlace(ui);
+  aiPanel.onPreviewAt = (id, o) => {
+    const d = shelfStore.design(id);
+    if (!world || !d) return;
+    confirming = true;
+    showBuildingPreview({ designId: id, x: o.x, z: o.z, rot: 0 }, undefined, true);
+    // カメラをその場所へ（向きと距離はそのまま、注視点を場所の真ん中へ）
+    const to = new THREE.Vector3(o.x + 0.5 - world.size / 2, world.heights[o.x + o.z * world.size] + 2, o.z + 0.5 - world.size / 2);
+    const shift = to.sub(s.controls.target);
+    s.controls.target.add(shift);
+    s.camera.position.add(shift);
+    // 遠すぎる時は寄る（建物の大きさが分かるくらいに）
+    const off = s.camera.position.clone().sub(s.controls.target);
+    if (off.length() > 70) s.camera.position.copy(s.controls.target).add(off.setLength(70));
+    const why = placeReason(shelfStore, history.current, world, id, o.x, o.z, 0, () => decorCols);
+    confirmAt.ask(`「${d.name}」を選んだ場所に置きます`, why, (ok) => {
+      confirming = false;
+      buildingPreview.hide();
+      if (!ok) { aiPanel.reopen(); return; }
+      const next = world && placeBuilding(shelfStore, history.current, world, id, o.x, o.z, 0, () => decorCols);
+      if (next) { history.push(next); changed(); }
+    });
   };
   aiPanel.onPlace = (id) => shelf.setTool({ kind: 'building', designId: id });
   ui.append(aiPanel.root);
@@ -234,7 +268,22 @@ async function start() {
   // 道具を持った・手放した時：場所を選ぶ画面の出し入れと、コレクションの選んだ印（Interact の onTool の後に）
   const interactOnTool = shelf.onTool;
   shelf.onTool = (t) => { interactOnTool(t); siteSel.setActive(t?.kind === 'site'); collection.render(); };
-  const modes = createModeSwitch((m) => { interact.setMode(m); shelf.el.hidden = m !== 'build'; collection.el.hidden = m !== 'build'; landPlus.setVisible(m === 'build'); });
+  const modes = createModeSwitch((m) => { interact.setMode(m); shelf.el.hidden = m !== 'build'; collection.el.hidden = m !== 'build'; landPlus.setVisible(m === 'build'); }, [
+    { label: '⛶', title: 'UI なしで眺める（H）', onclick: () => photo.bare() },
+    { label: '📷', title: 'キャプチャ（P）', onclick: () => photo.capture() },
+  ]);
+  // UI なしモードとキャプチャモード（入る時は眺めるモードにし、出る時に戻す）
+  let modeBeforePhoto: 'view' | 'build' = 'view';
+  let pixelRatioBeforeShot = 1;
+  const photo = new Photo({
+    canvas: s.renderer.domElement, uiRoot: ui,
+    render: () => s.render(0),
+    setScale: (k) => {
+      if (k !== 1) { pixelRatioBeforeShot = s.renderer.getPixelRatio(); s.renderer.setPixelRatio(pixelRatioBeforeShot * k); } else s.renderer.setPixelRatio(pixelRatioBeforeShot);
+    },
+    onEnter: () => { modeBeforePhoto = modes.mode; modes.set('view'); },
+    onExit: () => modes.set(modeBeforePhoto),
+  });
   ui.append(modes.el, shelf.el, collection.el, dial.el);
   modes.set('view');
 
@@ -305,6 +354,7 @@ async function start() {
     if (e.key !== 'Escape') return;
     if (menus.open) { menus.toggleEsc(); e.stopImmediatePropagation(); return; }
     if (!aiPanel.root.hidden) { aiPanel.close(); e.stopImmediatePropagation(); return; }
+    if (confirmAt.open) { confirmAt.answer(false); e.stopImmediatePropagation(); return; }
     if (interact.busy()) return; // 道具・選択を手放すのが先
     menus.toggleEsc();
     e.stopImmediatePropagation();
@@ -314,8 +364,10 @@ async function start() {
   const held = new Set<string>();
   window.addEventListener('keydown', (e) => {
     if (typing(e) || menus.open || !aiPanel.root.hidden) return;
-    if (e.key === 'Tab') { e.preventDefault(); modes.toggle(); return; }
+    if (e.key === 'Tab') { e.preventDefault(); if (!photo.active) modes.toggle(); return; }
     if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.code === 'KeyH' && !e.repeat) { photo.bare(); return; }
+    if (e.code === 'KeyP' && !e.repeat) { photo.capture(); return; }
     if (['KeyW', 'KeyA', 'KeyS', 'KeyD'].includes(e.code)) held.add(e.code);
   });
   window.addEventListener('keyup', (e) => held.delete(e.code));
@@ -346,7 +398,7 @@ async function start() {
   else menus.showTitle();
 
   // 開発用：コンソールから状態を見る・変える
-  Object.assign(window as unknown as Record<string, unknown>, { __kai: { history, changed, interact, shelfStore, life, menus, applyGraphics, lamp, aiPanel, get world() { return world; } } });
+  Object.assign(window as unknown as Record<string, unknown>, { __kai: { history, changed, interact, shelfStore, life, menus, applyGraphics, lamp, aiPanel, glass, scene: s, get world() { return world; } } });
 
   const timer = new THREE.Timer();
   let timeSaveT = 0, dialT = 0;
@@ -376,7 +428,7 @@ async function start() {
     if (dialT > 0.5) { dialT = 0; dial.refresh(); }
     lamp.update(dt, SKY.night.value, lampMode);
     // 小物はランプの縮尺に合わせる（ランプの模型が後から届いて縮尺が変わっても合わせ直す）
-    if (caseNow && lamp.pose) clutter.fit(caseNow, lamp.pose.scale, lamp.pose.base);
+    if (caseNow && lamp.pose) clutter.fit(caseNow, lamp.pose.scale, lamp.home ?? lamp.pose.base);
     applyLook(history.current.time, s, dt, lamp.level);
     view.showFlowers(history.current.time.season !== 3);
     walkCamera(dt);
@@ -386,6 +438,7 @@ async function start() {
     debug.update(dt);
     interact.placeBar();
     buildingView.update(Date.now());
+    buildingPreview.tick(dt);
     const t = history.current.time;
     life.update(dt, t.hour, t.season);
     // ホタル：夜・春〜秋（夏が一番多い）

@@ -3,6 +3,7 @@
  * ここは計算だけ（点け消し・またたき・置き場所）。形と光は view/deskLamp.ts
  */
 import { BOARD_THICK, type CaseBox } from './view/glassCase';
+import { deskRect } from './clutter';
 
 export type LampMode = 'auto' | 'on' | 'off';
 export const LAMP_MODES: LampMode[] = ['auto', 'on', 'off'];
@@ -64,14 +65,28 @@ export interface LampPose {
   angle: number;
 }
 
-/** ケースの外の奥の角（カメラの初期位置の反対側）に置く。大きさはケースに合わせる */
-export function lampPose(b: CaseBox, bulb: Bulb = DEFAULT_BULB): LampPose {
+/** ランプの台の置き場所を、机の上・ケースの外に収める（ケースに重なれば、いちばん近い外側へ押し出す） */
+export function lampBaseAt(b: CaseBox, gap: number, p: { x: number; z: number }): { x: number; z: number } {
+  const d = deskRect(b), m = gap;
+  let x = Math.min(d.x1 - m, Math.max(d.x0 + m, p.x));
+  let z = Math.min(d.z1 - m, Math.max(d.z0 + m, p.z));
+  const ex0 = b.x0 - gap, ex1 = b.x1 + gap, ez0 = b.z0 - gap, ez1 = b.z1 + gap;
+  if (x > ex0 && x < ex1 && z > ez0 && z < ez1) {
+    const push = [[x - ex0, 0], [ex1 - x, 1], [z - ez0, 2], [ez1 - z, 3]].sort((a, c) => a[0] - c[0])[0][1];
+    if (push === 0) x = ex0; else if (push === 1) x = ex1; else if (push === 2) z = ez0; else z = ez1;
+  }
+  return { x, z };
+}
+
+/** at の所（無ければケースの外の奥の角。カメラの初期位置の反対側）に置き、いつも箱庭の真ん中を向く。大きさはケースに合わせる */
+export function lampPose(b: CaseBox, bulb: Bulb = DEFAULT_BULB, at?: { x: number; z: number }): LampPose {
   const w = Math.max(b.x1 - b.x0, b.z1 - b.z0);
   const deskY = -BOARD_THICK;
   // 笠がケースの天井より上に来る高さ・広い箱庭でも全体に光が届く高さ
   const scale = Math.max(((b.y1 - deskY) * 1.25) / bulb.up, (w * 0.45) / bulb.up);
   const gap = scale * 0.12;
-  const base = { x: b.x0 - gap, y: deskY, z: b.z0 - gap };
+  const xz = at ? lampBaseAt(b, gap, at) : { x: b.x0 - gap, z: b.z0 - gap };
+  const base = { x: xz.x, y: deskY, z: xz.z };
   const target = { x: (b.x0 + b.x1) / 2, y: 0, z: (b.z0 + b.z1) / 2 };
   const yaw = Math.atan2(target.x - base.x, target.z - base.z);
   const head = {

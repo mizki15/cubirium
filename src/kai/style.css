@@ -39,15 +39,34 @@ h1, h2, h3 { font-weight: 600; letter-spacing: 0.12em; }
 
 /* 眺める・つくる */
 .modes { position: absolute; top: 14px; right: 14px; padding: 4px; }
+.modes button.icon { padding: 4px 9px; }
 
-/* 下の棚（地形・木と花・道） */
-.shelf { position: absolute; left: calc(320px + (100vw - 334px) / 2); bottom: 72px; transform: translateX(-50%); max-width: calc(100vw - 348px); box-sizing: border-box; }
-.shelf .tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--line); padding-bottom: 6px; margin-bottom: 6px; }
-.shelf .tabs button { font-size: 14px; padding: 4px 16px; }
+/* UI なし・キャプチャ：画面の UI を隠す */
+body.bare #ui > :not(.bareNote):not(.shotFlash), body.capture #ui > :not(.captureUi):not(.shotFlash) { display: none !important; }
+.bareNote { position: absolute; top: 18px; left: 50%; transform: translateX(-50%); padding: 6px 14px; border-radius: 999px; background: rgba(30, 24, 18, 0.55); color: #f4efe4; font-size: 13px; letter-spacing: 0.1em; transition: opacity 0.8s; pointer-events: none !important; }
+.bareNote.fade { opacity: 0; }
+.captureBar { position: absolute; bottom: 18px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 8px; padding: 6px 8px; white-space: nowrap; }
+.captureBar .group { display: inline-flex; gap: 2px; padding-right: 8px; border-right: 1px solid var(--line); }
+.captureFrame { position: absolute; box-shadow: 0 0 0 9999px rgba(10, 8, 6, 0.62); outline: 1px solid rgba(255, 250, 240, 0.7); pointer-events: none !important; }
+.captureFrame.grid { background:
+  linear-gradient(to right, transparent calc(33.333% - 0.5px), rgba(255, 250, 240, 0.45) calc(33.333% - 0.5px), rgba(255, 250, 240, 0.45) calc(33.333% + 0.5px), transparent calc(33.333% + 0.5px), transparent calc(66.666% - 0.5px), rgba(255, 250, 240, 0.45) calc(66.666% - 0.5px), rgba(255, 250, 240, 0.45) calc(66.666% + 0.5px), transparent calc(66.666% + 0.5px)),
+  linear-gradient(to bottom, transparent calc(33.333% - 0.5px), rgba(255, 250, 240, 0.45) calc(33.333% - 0.5px), rgba(255, 250, 240, 0.45) calc(33.333% + 0.5px), transparent calc(33.333% + 0.5px), transparent calc(66.666% - 0.5px), rgba(255, 250, 240, 0.45) calc(66.666% - 0.5px), rgba(255, 250, 240, 0.45) calc(66.666% + 0.5px), transparent calc(66.666% + 0.5px)); }
+.shotFlash { position: absolute; inset: 0; background: #fff; opacity: 0; pointer-events: none !important; }
+.shotFlash.go { animation: shotFlash 0.45s ease-out; }
+@keyframes shotFlash { from { opacity: 0.75; } to { opacity: 0; } }
+
+/* 地形・木と花・道の棚：画面の右（眺める／つくるの下） */
+.shelf { position: absolute; right: 14px; top: 64px; width: 248px; max-height: calc(100vh - 150px); overflow-y: auto; box-sizing: border-box; padding: 10px; }
+.shelf .tabs { display: flex; gap: 2px; border-bottom: 1px solid var(--line); padding-bottom: 6px; margin-bottom: 8px; }
+.shelf .tabs button { flex: 1; font-size: 14px; padding: 4px 0; }
 .shelf .tabs button.on { background: transparent; color: var(--accent); border-color: transparent; border-bottom: 2px solid var(--accent); border-radius: 0; }
-.shelf .items { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; min-height: 36px; }
-.shelf .sizes, .shelf .mode { display: inline-flex; margin: 0 6px; padding: 0 6px; border-left: 1px solid var(--line); }
-.shelf .mode { margin-left: 0; padding-left: 0; border-left: 0; border-right: 1px solid var(--line); padding-right: 8px; }
+.shelf .items { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.shelf .items > button { flex: 1 1 100%; text-align: left; }
+.shelf .sizes, .shelf .mode { display: flex; flex-basis: 100%; gap: 2px; }
+.shelf .sizes { margin-top: 4px; padding-top: 6px; border-top: 1px solid var(--line); }
+.shelf .sizes button, .shelf .mode button { flex: 1; white-space: nowrap; padding-left: 4px; padding-right: 4px; }
+.shelf .mode { padding-bottom: 6px; margin-bottom: 2px; border-bottom: 1px solid var(--line); }
+.shelf .hint { flex-basis: 100%; margin: 6px 0 0; line-height: 1.5; }
 .shelf .mode button { font-size: 12px; }
 
 /* 左の建物のコレクション */
@@ -76,6 +95,7 @@ h1, h2, h3 { font-weight: 600; letter-spacing: 0.12em; }
 .actions { position: absolute; transform: translate(-50%, -100%); white-space: nowrap; padding: 4px; }
 .tip { position: fixed; padding: 4px 10px; font-size: 13px; pointer-events: none; }
 .why { position: fixed; pointer-events: none; font-size: 13px; padding: 4px 10px; color: var(--warn); background: var(--paper-solid); border-color: rgba(154, 74, 50, 0.3); z-index: 6; white-space: nowrap; }
+.why.note { color: var(--ink); border-color: var(--line); }
 
 /* AI の窓 */
 .aiPanel { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); width: min(660px, calc(100vw - 32px)); max-height: calc(100vh - 40px); overflow: auto; padding: 18px 20px; }
@@ -139,3 +159,7 @@ body.night .panel button.on, body.night .panel button.primary { background: #6f8
 body.night .hint, body.night .collection .card .name { color: #a99e8e; }
 body.night .panel textarea, body.night .panel input { background: rgba(20, 18, 15, 0.6); color: #e8e0d2; border-color: rgba(232, 224, 210, 0.18); }
 body.night .aiCard { background: rgba(20, 18, 15, 0.4); }
+
+/* 置く前に確かめる帯 */
+.confirmPlace { position: absolute; bottom: 72px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 10px; padding: 8px 12px; white-space: nowrap; }
+.confirmPlace .bad { color: var(--warn); }

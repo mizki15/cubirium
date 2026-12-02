@@ -1,7 +1,8 @@
 /**
- * つくるモードの操作：道具で置く、置いた物を選んで動かす・回す・片付ける、取り消し。
+ * つくるモードの操作：道具で置く、置いた物を右クリックで選んで動かす・回す・片付ける、取り消し。
  * 左ドラッグは視点（Shift で平行移動）、右ボタンで置く（押したままなぞると、ブラシ・伐採・整地・道）。
- * クリック（動かさずに離す）は、道具を持っていなければ物を選ぶ
+ * 道具を持っていない時の右クリックは、その物のメニュー（動かす・回す／片付ける）を出す。ほかの所を右クリック（か左クリック）すると消える。
+ * 「動かす・回す」の間は、物がカーソルについてきて、R で向きを変え、クリックで置く
  * 物の種類ごとの決まりは Placeable（選ぶ・動かす）と ToolHandler（置く）に分け、ここは手順だけを持つ
  */
 import * as THREE from 'three/webgpu';
@@ -54,6 +55,8 @@ export interface InteractDeps {
   tools: Partial<Record<Tool['kind'], ToolHandler>>;
   changed: () => void;
   uiRoot: HTMLElement;
+  /** 建物の半透明の見本を出す（null で消す）。except：動かしている建物の id（自分とはぶつからない） */
+  buildingPreview?: (b: { designId: string; x: number; z: number; rot: number } | null, except?: string) => void;
 }
 
 export class Interact {
@@ -61,6 +64,8 @@ export class Interact {
   private rot = 0;
   private selected: Selected | null = null;
   private moving = false;
+  /** 動かしている間に R で回した回数 */
+  private moveRot = 0;
   private start: { x: number; z: number } | null = null; // 道の始まり
   private stroke: GardenState | null = null; // ブラシのなぞりを始める前の状態
   private strokeStart: { x: number; z: number } | null = null;
@@ -83,7 +88,7 @@ export class Interact {
     this.bar.className = 'actions panel';
     this.bar.hidden = true;
     const b = (label: string, f: () => void) => { const x = document.createElement('button'); x.textContent = label; x.onclick = f; return x; };
-    this.bar.append(b('✋ 動かす', () => { this.moving = true; this.bar.hidden = true; }), b('↻ 回す', () => this.rotateSelected()), b('🗑 片付ける', () => this.removeSelected()));
+    this.bar.append(b('✋ 動かす・回す', () => { this.moving = true; this.moveRot = 0; this.bar.hidden = true; this.refreshGhost(); }), b('🗑 片付ける', () => this.removeSelected()));
     this.why.className = 'why panel';
     this.why.hidden = true;
     d.uiRoot.append(this.bar, this.why);
@@ -157,12 +162,11 @@ export class Interact {
     }
     if (!click || !c || !w) return;
     if (this.moving && this.selected) {
-      const p = this.placeable(this.selected.kind);
-      const next = p?.move(g, this.selected.id, c.x, c.z, w);
-      if (next) this.commit(next);
-      this.moving = false;
-      this.bar.hidden = false;
-      this.refreshGhost();
+      // 置けない所なら、動かしたまま（理由はカーソルのそばに出ている）
+      const next = this.moveResult(g, c, w);
+      if (!next) return;
+      this.commit(next);
+      this.select(null);
       return;
     }
     if (tool && h) {
@@ -172,8 +176,8 @@ export class Interact {
       this.refreshGhost();
       return;
     }
-    // 道具を持っていない時は、物を選ぶ
-    this.select(this.hitAt(g, c.x + c.z * FRAME));
+    // 道具を持っていない時：右クリックはその物のメニュー（何も無ければ消す）、左クリックはメニューを消す
+    this.select(button === 2 ? this.hitAt(g, c.x + c.z * FRAME) : null);
   }
 
   /** なぞりの間は今の状態に植え足していき、終わった時に「始める前の状態」から 1 手として積む */
@@ -207,7 +211,8 @@ export class Interact {
     if (mod && (e.key.toLowerCase() === 'y' || (e.key.toLowerCase() === 'z' && e.shiftKey))) { e.preventDefault(); if (this.d.history.redo()) this.afterHistory(); return; }
     if (this.mode !== 'build') return;
     if (e.key === 'r' || e.key === 'R') {
-      if (this.selected && !this.moving) this.rotateSelected();
+      if (this.selected && this.moving) { this.moveRot = (this.moveRot + 1) % 4; this.refreshGhost(); }
+      else if (this.selected) this.rotateSelected();
       else { this.rot = (this.rot + 1) % 4; this.refreshGhost(); }
     }
     if (e.key === 'Escape') { this.start = null; this.moving = false; this.d.shelf.setTool(null); this.select(null); }
@@ -236,9 +241,28 @@ export class Interact {
     return null;
   }
 
+  /** 動かす先 c に、R で回した向きで置いた状態（置けなければ null）。動かしてから回す、だめなら回してから動かす */
+  private moveResult(g: GardenState, c: { x: number; z: number }, w: WorldData): GardenState | null {
+    if (!this.selected) return null;
+    const p = this.placeable(this.selected.kind), id = this.selected.id;
+    if (!p) return null;
+    const turn = (s0: GardenState | null) => {
+      let s1 = s0;
+      for (let i = 0; i < this.moveRot && s1; i++) s1 = p.rotate(s1, id, w);
+      return s1;
+    };
+    const moved = p.move(g, id, c.x, c.z, w);
+    const a = this.moveRot ? turn(moved) : moved;
+    if (a) return a;
+    if (!this.moveRot) return null;
+    const turned = turn(g);
+    return turned ? p.move(turned, id, c.x, c.z, w) : null;
+  }
+
   select(s: Selected | null) {
     this.selected = s;
     this.moving = false;
+    this.moveRot = 0;
     this.bar.hidden = !s;
     this.refreshGhost();
   }
@@ -262,17 +286,25 @@ export class Interact {
   refreshGhost() {
     const w = this.d.world(), g = this.d.history.current, gh = this.d.ghost;
     this.showWhy(null);
+    this.d.buildingPreview?.(null);
     if (!w || this.mode !== 'build') { gh.hide(); this.bar.hidden = true; return; }
     const tool = this.d.shelf.current, h = this.handler, c = this.hoverCol;
     if (this.moving && this.selected && c) {
+      if (this.selected.kind === 'building') {
+        const b = g.buildings.find((q) => q.id === this.selected!.id);
+        if (b) this.d.buildingPreview?.({ designId: b.designId, x: c.x, z: c.z, rot: (b.rot + this.moveRot) % 4 }, b.id);
+      }
       // 動かす先：選んだ物の範囲を、カーソルの位置へずらして見せる
       const p = this.placeable(this.selected.kind)!, ctr = p.center(g, this.selected.id);
       if (ctr) {
-        const dx = c.x - Math.floor(ctr.x), dz = c.z - Math.floor(ctr.z);
-        // 動かした先に置けるかを試して、置けなければ赤
-        const ok = !!p.move(g, this.selected.id, c.x, c.z, w);
-        gh.show(p.cols(g, this.selected.id).map((k) => k + dx + dz * FRAME), w.heights, ok ? 'ok' : 'bad');
-        if (!ok) this.showWhy(p.why?.(g, this.selected.id, c.x, c.z, w) ?? 'ここには動かせません');
+        // 動かして回した先に置けるかを試す。置ければその形を、置けなければ今の形をずらして赤で
+        const next = this.moveResult(g, c, w);
+        if (next) { gh.show(p.cols(next, this.selected.id), w.heights, 'ok'); this.showWhy('R で回す・クリックで置く・Esc でやめる', false); }
+        else {
+          const dx = c.x - Math.floor(ctr.x), dz = c.z - Math.floor(ctr.z);
+          gh.show(p.cols(g, this.selected.id).map((k) => k + dx + dz * FRAME), w.heights, 'bad');
+          this.showWhy(p.why?.(g, this.selected.id, c.x, c.z, w) ?? 'ここには動かせません');
+        }
       }
       return;
     }
@@ -282,6 +314,7 @@ export class Interact {
       return;
     }
     if (tool && h && c) {
+      if (tool.kind === 'building') this.d.buildingPreview?.({ designId: tool.designId, x: c.x, z: c.z, rot: this.rot });
       // なぞっている間は、なぞり始めの列も渡す（長方形・楕円の見本）
       const pv = h.preview(tool, c.x, c.z, this.rot, g, w, this.start ?? (this.stroke ? this.strokeStart : null));
       gh.show(pv.cols, w.heights, pv.ok ? 'ok' : 'bad');
@@ -291,10 +324,11 @@ export class Interact {
     gh.hide();
   }
 
-  private showWhy(text: string | null) {
+  private showWhy(text: string | null, bad = true) {
     this.why.hidden = !text;
     if (!text) return;
-    this.why.textContent = `置けません：${text}`;
+    this.why.textContent = bad ? `置けません：${text}` : text;
+    this.why.classList.toggle('note', !bad);
     this.why.style.left = `${this.pointer.x + 16}px`;
     this.why.style.top = `${this.pointer.y + 18}px`;
   }

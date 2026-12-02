@@ -32,6 +32,10 @@ export class DeskLamp {
   brightness = 1;
   /** 今の置き方（机の上の小物も、この縮尺と台の位置に合わせる） */
   pose: LampPose | null = null;
+  /** 初めの置き場所の台（小物はここを避けて並べる。ランプを動かしても小物は並べ直さない） */
+  home: LampPose['base'] | null = null;
+  /** 動かした先（机の上の x, z。null は初めの場所） */
+  private at: { x: number; z: number } | null = null;
 
   constructor() {
     this.group.name = 'deskLamp';
@@ -82,7 +86,23 @@ export class DeskLamp {
   fit(box: CaseBox) {
     if (this.box && JSON.stringify(this.box) === JSON.stringify(box)) return;
     this.box = box;
-    const p = lampPose(box, this.bulb);
+    this.place();
+  }
+
+  /** 机の上の (x, z) へ動かす（null で初めの場所へ）。向きはいつも箱庭の真ん中 */
+  moveTo(at: { x: number; z: number } | null) {
+    this.at = at;
+    this.place();
+  }
+
+  /** 選べる面（右ボタンでつかむ時の当たり判定） */
+  get pickable() { return this.model; }
+
+  private place() {
+    const box = this.box;
+    if (!box) return;
+    const p = lampPose(box, this.bulb, this.at ?? undefined);
+    this.home = lampPose(box, this.bulb).base;
     this.pose = p;
     this.model.position.set(p.base.x, p.base.y, p.base.z);
     this.model.rotation.set(0, p.yaw, 0);

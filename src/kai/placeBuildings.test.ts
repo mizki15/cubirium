@@ -4,7 +4,7 @@ import type { WorldData } from '../world/terrain';
 import { ShelfStore } from './shelfStore';
 import { SAMPLE_HUT } from './sampleHut';
 import { newGarden } from './state';
-import { placeBuilding } from './placeBuildings';
+import { buildingFit, placeBuilding } from './placeBuildings';
 import { footprintOf } from './buildings';
 
 const memStore = (): Storage => {
@@ -33,5 +33,21 @@ describe('建物を置く時、足元の木と花は消す', () => {
     expect(next.cleared).toContain(tree);
     // 木でない歩けない列（岩）があると置けない
     expect(placeBuilding(shelf, g, w, item.id, 160, 160, 0)).toBeNull();
+  });
+});
+
+describe('置く前の見本の高さ', () => {
+  it('置ける所では、置いた時と同じ底の高さ。置けない所では ok が偽で理由つき', () => {
+    const shelf = new ShelfStore(memStore());
+    const item = shelf.add(SAMPLE_HUT);
+    const g = newGarden(1, () => 0.9), w = world();
+    const f = buildingFit(shelf, g, w, { designId: item.id, x: 160, z: 160, rot: 0 });
+    expect(f.ok).toBe(true);
+    const placed = placeBuilding(shelf, g, w, item.id, 160, 160, 0)!;
+    expect(f.ground).toBe(placed.buildings[0].ground);
+    w.walkable.fill(0);
+    const bad = buildingFit(shelf, g, w, { designId: item.id, x: 160, z: 160, rot: 0 });
+    expect(bad.ok).toBe(false);
+    expect(bad.reason).toBeTruthy();
   });
 });

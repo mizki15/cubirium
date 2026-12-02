@@ -14,10 +14,15 @@ import { AI_MESSAGES, clientFor, makeThree, refine, type AiResult } from '../ai/
 import type { ShelfStore } from '../shelfStore';
 
 export const KEY_STORAGE = 'kai:apiKey';
+/** 最後に選んだ場所（窓を閉じても・読み直しても、AI の返事をそこに置けるように） */
+export const SITE_STORAGE = 'kai:lastSite';
 
-/** 建物の見本の絵：上から見下ろす角度（約 63°）。屋根と、上から見た形がわかる */
-export const THUMB_PITCH = 1.1;
-export const thumbFor = (d: BuildingDesign, size = 96) => thumbOf(`kai:${d.id}:${size}:top`, () => toGeometry(buildBuildingMesh(d)), { size, pitch: THUMB_PITCH });
+/**
+ * 建物の見本の絵：上から見下ろす角度（約 45°）。屋根と、上から見た形がわかる。
+ * 絵を描く renderThumb（src/ui/thumb.ts）は奥から順に塗る向きの都合で、負の角度が「見下ろす」になる（正だと下から見上げて床の裏が見える）
+ */
+export const THUMB_PITCH = -0.78;
+export const thumbFor = (d: BuildingDesign, size = 96) => thumbOf(`kai:${d.id}:${size}:down`, () => toGeometry(buildBuildingMesh(d)), { size, pitch: THUMB_PITCH });
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, props: Record<string, unknown> = {}, ...kids: (Node | string)[]): HTMLElementTagNameMap[K] {
   const e = document.createElement(tag);
@@ -30,23 +35,39 @@ export class AiPanel {
   readonly root = el('div', { className: 'aiPanel panel' });
   /** 選んだ建物を置く（窓を閉じて、建物の道具にする） */
   onPlace: (designId: string) => void = () => {};
-  /** 選んだ場所にそのまま置く（棚の建物 id と、場所の真ん中の列）。置けなければ理由を返す */
-  onPlaceAt: (designId: string, origin: { x: number; z: number }) => string | null = () => '置けません';
+  /** 選んだ場所に置く前に、半透明の見本で確かめる（棚の建物 id と、置く列）。窓は隠れる */
+  onPreviewAt: (designId: string, origin: { x: number; z: number }) => void = () => {};
 
   /** 選んだ場所に合わせて作る時の場所（説明文と、選んだ列）。ふつうに開いた時は null */
   private site: { text: string; site: Site } | null = null;
   private pendingIdea = '';
+  /** 書きかけの言葉と、貼った AI の返事（窓を閉じても残す） */
+  private ideaDraft = '';
+  private pasteDraft = '';
 
   constructor(private shelf: ShelfStore, private store: Storage = localStorage) {
     this.root.hidden = true;
+    try {
+      const v = JSON.parse(store.getItem(SITE_STORAGE) ?? 'null');
+      if (v && typeof v.text === 'string' && Array.isArray(v.site?.cells) && typeof v.site?.height === 'number') this.site = v;
+    } catch { /* 読めなければ覚えていないことにする */ }
   }
 
-  open() { this.site = null; this.pendingIdea = ''; this.root.hidden = false; this.render(); }
+  /** ふつうに開く。前に選んだ場所があれば、その場所に合わせたまま（AI の返事を貼ればそこに置ける） */
+  open() { this.pendingIdea = ''; this.root.hidden = false; this.render(); }
+  /** 見本で確かめるために隠した窓を、そのままの中身で戻す */
+  reopen() { this.root.hidden = false; }
+  /** 覚えている場所（無ければ null） */
+  get lastSite() { return this.site?.site ?? null; }
+  private forgetSite() { this.site = null; this.store.removeItem(SITE_STORAGE); this.render(); }
 
   /** 選んだ場所に合わせて作る：場所の説明つきで開き、キーがあればすぐ 3 案を作り始める（できた案は棚に入れる） */
   openForSite(text: string, site: Site, idea: string) {
     this.site = { text, site };
+    this.store.setItem(SITE_STORAGE, JSON.stringify(this.site));
     this.pendingIdea = idea;
+    this.ideaDraft = idea;
+    this.pasteDraft = '';
     // キーが無い時は、押したその時に頼む文をコピーする（押した操作の中でないとコピーできない）
     this.copied = false;
     if (!this.key && navigator.clipboard) {
@@ -65,7 +86,8 @@ export class AiPanel {
   private render() {
     this.root.replaceChildren(
       el('div', { className: 'aiHead' }, el('b', {}, this.site ? '✨ 選んだ場所に合わせて AI に頼む' : '✨ AI に建物を頼む'), el('button', { textContent: '✕', className: 'small', onclick: () => this.close() })),
-      ...(this.site ? [el('p', { className: 'hint siteNote' }, `📐 ${this.siteSummary()}に合わせて作ります。できた案は棚に入れるか、選んだ場所にそのまま置けます`)] : []),
+      ...(this.site ? [el('p', { className: 'hint siteNote' }, `📐 ${this.siteSummary()}に合わせて作ります。できた案は棚に入れるか、選んだ場所に置けます（窓を閉じても場所は覚えています） `,
+        el('button', { textContent: '場所を使わない', className: 'small', onclick: () => this.forgetSite() }))] : []),
       this.key ? this.inApp() : this.copyPaste(),
       this.keyBox(),
     );
@@ -77,12 +99,11 @@ export class AiPanel {
   }
 
   /** 選んだ場所にそのまま置くボタン（棚にも入れる） */
-  private placeAtButton(d: BuildingDesign, keep: () => { id: string }, status: HTMLElement) {
+  private placeAtButton(d: BuildingDesign, keep: () => { id: string }) {
     return el('button', { textContent: '📐 選んだ場所に置く', className: 'primary', onclick: () => {
       const it = keep();
-      const why = this.onPlaceAt(it.id, siteFit(d, this.site!.site).origin);
-      if (why) { status.textContent = `棚には入れました。選んだ場所には置けません：${why}`; return; }
       this.close();
+      this.onPreviewAt(it.id, siteFit(d, this.site!.site).origin);
     } });
   }
 
@@ -111,7 +132,8 @@ export class AiPanel {
 
   /** アプリの中で：言葉 → 3 案 → 選ぶ。選んだ案は言葉で手直しできる */
   private inApp() {
-    const idea = el('textarea', { rows: 2, placeholder: '作ってほしいもの（例：赤い屋根の小さなパン屋）', value: this.pendingIdea });
+    const idea = el('textarea', { rows: 2, placeholder: '作ってほしいもの（例：赤い屋根の小さなパン屋）', value: this.pendingIdea || this.ideaDraft });
+    idea.addEventListener('input', () => { this.ideaDraft = idea.value; });
     const status = el('p', { className: 'hint' });
     const results = el('div', { className: 'aiResults' });
     const go = el('button', { textContent: '3 案つくる', className: 'primary' });
@@ -148,7 +170,7 @@ export class AiPanel {
       el('div', { className: 'name' }, `${d.name}（${d.cubes.length} 個の部品）`),
       ...(badge ? [badge] : []),
       // 場所を選んで頼んだ時は、棚に入れるか、選んだ場所にそのまま置く
-      el('div', {}, shelve, ...(this.site ? [this.placeAtButton(d, keep, status)] : [place])),
+      el('div', {}, shelve, ...(this.site ? [this.placeAtButton(d, keep)] : [place])),
       el('div', { className: 'fix' }, fix, fixBtn));
     fixBtn.onclick = async () => {
       if (!fix.value.trim()) return;
@@ -165,9 +187,10 @@ export class AiPanel {
 
   /** キーが無い時：頼む文をコピー → 外の AI → 返事を貼る */
   private copyPaste() {
-    const idea = el('textarea', { rows: 2, placeholder: '作ってほしいもの（例：赤い屋根の小さなパン屋）', value: this.pendingIdea });
+    const idea = el('textarea', { rows: 2, placeholder: '作ってほしいもの（例：赤い屋根の小さなパン屋）', value: this.pendingIdea || this.ideaDraft });
+    idea.addEventListener('input', () => { this.ideaDraft = idea.value; });
     const copy = el('button', { textContent: '① AI に頼む文をコピー' });
-    const paste = el('textarea', { rows: 4, placeholder: '② AI の返事をここに貼る' });
+    const paste = el('textarea', { rows: 4, placeholder: '② AI の返事をここに貼る', value: this.pasteDraft });
     const status = el('p', { className: 'hint' }, this.site && this.copied ? '頼む文をコピーしました。ChatGPT や Claude などに貼って頼み、返事を下に貼ってください' : '');
     const result = el('div', { className: 'aiResults' });
     const copyFix = el('button', { textContent: '③ AI に直してもらう文をコピー', hidden: true });
@@ -180,6 +203,7 @@ export class AiPanel {
     copyFix.onclick = async () => { await navigator.clipboard.writeText(fixText); status.textContent = 'コピーしました。同じ会話に貼って直してもらってください'; };
     let t = 0;
     paste.oninput = () => {
+      this.pasteDraft = paste.value;
       clearTimeout(t);
       t = window.setTimeout(() => {
         const text = paste.value;
@@ -200,6 +224,8 @@ export class AiPanel {
         }
       }, 250);
     };
+    // 前に貼った返事があれば、もう一度読む
+    if (this.pasteDraft.trim()) setTimeout(() => paste.dispatchEvent(new Event('input')), 0);
     return el('div', {}, idea, copy, paste, copyFix, status, result);
   }
 }

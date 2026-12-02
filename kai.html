@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>箱庭・改</title>
+    <title>Cubirium</title>
     <style>
       /* ローディング画面（JavaScript を読む前から出す。消すのは src/kai/ui/loading.ts） */
       #loading { position: fixed; inset: 0; z-index: 50; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px;
@@ -21,7 +21,7 @@
   <body>
     <main id="stage"><div id="app"></div></main>
     <div id="ui"></div>
-    <div id="loading"><div class="case"></div><h1>箱庭・改</h1><div class="bar"><i></i></div><div class="label">読み込んでいます</div></div>
+    <div id="loading"><div class="case"></div><h1>Cubirium</h1><div class="bar"><i></i></div><div class="label">読み込んでいます</div></div>
     <!-- ファイルを直接開いた時（file://）は TypeScript を読めないので、開き方を出す -->
     <script>
       if (location.protocol === 'file:') document.body.insertAdjacentHTML('beforeend',

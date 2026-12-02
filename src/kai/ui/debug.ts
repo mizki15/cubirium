@@ -67,7 +67,7 @@ export class DebugPanel {
     const fx = (k: 'ao' | 'dof' | 'bloom', name: string) => check(name, post.effects[k], (v) => { post.effects[k] = v; post.update(); });
     const shadow = select([['1', '毎フレーム'], ['2', '2 に 1 回'], ['4', '4 に 1 回'], ['8', '8 に 1 回']], String(d.scene.shadows.schedule.interval) as '1', (v) => { d.scene.shadows.schedule.interval = Number(v); });
     this.root.append(
-      el('div', { className: 'title' }, '箱庭・改 ', el('small', {}, 'デバッグ（F3 で閉じる）')),
+      el('div', { className: 'title' }, 'Cubirium ', el('small', {}, 'デバッグ（F3 で閉じる）')),
       this.stats,
       row('時間の速さ', speed),
       row('アンチエイリアス', aa, '解像度', scale),

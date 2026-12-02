@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { LAMP_KEY, lampFlicker, lampPose, lampWanted, loadLampMode } from './lamp';
+import { DEFAULT_BULB, LAMP_KEY, lampFlicker, lampPose, lampWanted, loadLampMode } from './lamp';
+import { deskRect } from './clutter';
 import { BOARD_THICK, type CaseBox } from './view/glassCase';
 
 const memStore = (v: string | null) => ({ getItem: () => v }) as unknown as Storage;
@@ -65,3 +66,32 @@ type V = { x: number; y: number; z: number };
 const sub = (a: V, b: V): V => ({ x: a.x - b.x, y: a.y - b.y, z: a.z - b.z });
 const dot = (a: V, b: V) => a.x * b.x + a.y * b.y + a.z * b.z;
 const norm = (a: V): V => { const l = Math.hypot(a.x, a.y, a.z); return { x: a.x / l, y: a.y / l, z: a.z / l }; };
+
+describe('デスクランプを動かす', () => {
+  const box = (w: number, h: number): CaseBox => ({ x0: -w / 2, x1: w / 2, y0: -2, y1: h, z0: -w / 2, z1: w / 2 });
+  it('机の上の選んだ所に置き、いつも箱庭の真ん中を向く', () => {
+    const b = box(128, 40);
+    const p = lampPose(b, DEFAULT_BULB, { x: 120, z: 30 });
+    expect(p.base.x).toBeCloseTo(120);
+    expect(p.base.z).toBeCloseTo(30);
+    // 腕（模型の +Z）の向きが、真ん中へ
+    expect(Math.sin(p.yaw)).toBeCloseTo(-120 / Math.hypot(120, 30), 5);
+    expect(Math.cos(p.yaw)).toBeCloseTo(-30 / Math.hypot(120, 30), 5);
+    // 光は真ん中を照らす
+    expect(p.target.x).toBeCloseTo(0);
+    expect(p.target.z).toBeCloseTo(0);
+  });
+  it('ケースに重なる所なら、いちばん近いケースの外へ押し出す', () => {
+    const b = box(128, 40);
+    const p = lampPose(b, DEFAULT_BULB, { x: 60, z: 10 });
+    expect(p.base.x).toBeGreaterThan(64);
+    expect(p.base.z).toBeCloseTo(10);
+  });
+  it('机の外には出ない', () => {
+    const b = box(128, 40);
+    const d = deskRect(b);
+    const p = lampPose(b, DEFAULT_BULB, { x: 9999, z: -9999 });
+    expect(p.base.x).toBeLessThanOrEqual(d.x1);
+    expect(p.base.z).toBeGreaterThanOrEqual(d.z0);
+  });
+});
