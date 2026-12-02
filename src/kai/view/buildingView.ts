@@ -9,12 +9,15 @@ import type { PlacedBuilding } from '../state';
 import { buildingBase, cubesShown, orderedCubes } from '../buildings';
 import { toGeometry } from './terrainView';
 
-interface Entry { key: string; mesh: THREE.Mesh; shown: number; total: number; design: BuildingDesign; placedAt: number }
+interface Entry { id: string; key: string; mesh: THREE.Mesh; shown: number; total: number; design: BuildingDesign; placedAt: number }
 
 export class BuildingView {
   readonly group = new THREE.Group();
   private geos = new Map<string, THREE.BufferGeometry>();
   private entries = new Map<string, Entry>();
+
+  /** 組み上げ中だった建物が、組み上がった時（完成のエフェクト） */
+  onComplete: (buildingId: string) => void = () => {};
 
   constructor(private mat: THREE.Material) {}
 
@@ -48,7 +51,7 @@ export class BuildingView {
         mesh.position.set(b.x + 0.5 - half, y, b.z + 0.5 - half);
         mesh.rotation.y = (b.rot * Math.PI) / 2;
         mesh.userData.buildingId = b.id;
-        e = { key, mesh, shown: d.cubes.length, total: d.cubes.length, design: d, placedAt: b.placedAt };
+        e = { id: b.id, key, mesh, shown: d.cubes.length, total: d.cubes.length, design: d, placedAt: b.placedAt };
         this.entries.set(b.id, e);
         this.group.add(mesh);
       }
@@ -72,8 +75,10 @@ export class BuildingView {
       const k = cubesShown(e.design, now - e.placedAt);
       if (k === e.shown) continue;
       if (e.shown !== e.total) e.mesh.geometry.dispose();
+      const done = k === e.total && e.shown < e.total;
       e.shown = k;
       e.mesh.geometry = k === e.total ? this.fullGeo(e.design) : toGeometry(buildBuildingMesh({ ...e.design, cubes: orderedCubes(e.design).slice(0, k) }));
+      if (done) this.onComplete(e.id);
     }
   }
 }

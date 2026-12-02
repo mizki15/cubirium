@@ -181,7 +181,7 @@ export class SiteSelector {
         info,
         btn('全部消す', () => { this.remember(); this.cells.clear(); this.redraw(); }, { disabled: !this.cells.size }),
         btn(['次へ：高さ', icon('next', 'after')], go('height'), { className: 'primary', disabled: !n }),
-        el('div', { className: 'hint' }, '右ドラッグで選びます。何回でも足せます。離れた所を選ぶと、1 つの建物の足場になります（橋・門など）。Ctrl+Z で戻せます'),
+        el('div', { className: 'hint' }, '右クリックで選択。複数選択可。離れた所を選ぶと、1 つの建物の足場になる（橋・門など）。'),
       );
     } else if (this.step === 'height') {
       this.bar.replaceChildren(

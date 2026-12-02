@@ -92,7 +92,7 @@ body.night .collection .grid { scrollbar-color: rgba(230, 215, 190, 0.25) transp
 .collection .card:hover .del { opacity: 1; }
 
 /* 時刻と季節（画面の中央下に、1 行で） */
-.clock { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); font-size: 13px; display: flex; align-items: center; gap: 4px; padding: 6px 12px; white-space: nowrap; }
+.clock { position: absolute; left: 50%; top: 14px; transform: translateX(-50%); font-size: 13px; display: flex; align-items: center; gap: 4px; padding: 6px 12px; white-space: nowrap; }
 .clock > div { display: flex; align-items: center; gap: 2px; }
 .clock > div + div { border-left: 1px solid var(--line); padding-left: 8px; margin-left: 4px; }
 .clock input[type=range] { width: 150px; accent-color: var(--accent); }
@@ -125,7 +125,7 @@ button .icon.after { margin: 0 0 0 0.35em; }
 .why.note { color: var(--ink); border-color: var(--line); }
 
 /* AI の窓 */
-.aiPanel { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); width: min(660px, calc(100vw - 32px)); max-height: calc(100vh - 40px); overflow: auto; padding: 18px 20px; }
+.aiPanel { position: absolute; bottom: 14px; left: 50%; transform: translateX(-50%); width: min(660px, calc(100vw - 32px)); max-height: calc(100vh - 84px); overflow: auto; padding: 18px 20px; }
 .aiPanel textarea, .aiPanel input { width: 100%; margin: 4px 0; }
 .aiPanel .ideaWrap { position: relative; }
 .aiPanel .ideaWrap textarea { width: 100%; box-sizing: border-box; }
@@ -148,7 +148,7 @@ button .icon.after { margin: 0 0 0 0.35em; }
 .aiCard .fit.bad { color: var(--warn); }
 
 /* 建てる場所を選んで AI に頼む（ui/siteSelect.ts） */
-.siteBar { position: absolute; top: 14px; left: calc(320px + (100vw - 334px) / 2); transform: translateX(-50%); width: min(620px, calc(100vw - 560px)); min-width: 340px; display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding: 12px 14px; z-index: 4; }
+.siteBar { position: absolute; top: 76px; left: calc(318px + (100vw - 318px - 262px) / 2); transform: translateX(-50%); width: min(620px, calc(100vw - 640px)); box-sizing: border-box; min-width: 340px; display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding: 12px 14px; z-index: 4; }
 .siteBar > b { margin-right: 8px; font-weight: 600; letter-spacing: 0.1em; }
 .siteBar > .hint { flex-basis: 100%; margin-left: 0; }
 .siteBar textarea { flex-basis: 100%; }
@@ -192,7 +192,7 @@ body.night .panel textarea, body.night .panel input { background: rgba(20, 18, 1
 body.night .aiCard { background: rgba(20, 18, 15, 0.4); }
 
 /* 置く前に確かめる帯 */
-.confirmPlace { position: absolute; bottom: 72px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 10px; padding: 8px 12px; white-space: nowrap; }
+.confirmPlace { position: absolute; bottom: 18px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 10px; padding: 8px 12px; white-space: nowrap; }
 .confirmPlace .bad { color: var(--warn); }
 
 /* 右下の操作方法（背景なし。マウスとキーの絵） */

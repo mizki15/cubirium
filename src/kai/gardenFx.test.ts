@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { gardenFx } from './gardenFx';
+import { buildingDoneFx, gardenFx } from './gardenFx';
 import { newGarden, type GardenState } from './state';
 import { FRAME, PLOT } from '../world/plots';
 
@@ -8,12 +8,15 @@ const deps = { top: () => 3, buildingCols: () => [10 + 20 * FRAME, 11 + 20 * FRA
 const ids = (a: GardenState, b: GardenState) => gardenFx(a, b, deps).map((e) => e.id);
 
 describe('箱庭の変化から出すエフェクト', () => {
-  it('建物を建てると、土ぼこりと完成の紙吹雪（足元の真ん中）', () => {
+  it('建物を置くと、建て始めの土ぼこり（足元の真ん中）。完成の紙吹雪はまだ出さない', () => {
     const a = base();
     const b = { ...a, buildings: [{ id: 'b', designId: 'd', x: 10, z: 20, rot: 0, placedAt: 0 }] };
     const fx = gardenFx(a, b, deps);
-    expect(fx.map((e) => e.id)).toEqual(['B10', 'B12']);
+    expect(fx.map((e) => e.id)).toEqual(['B10']);
     expect(fx[0]).toMatchObject({ x: 11, y: 3, z: 20.5 });
+  });
+  it('組み上がった時に、完成の紙吹雪（足元の真ん中）', () => {
+    expect(buildingDoneFx({ id: 'b', designId: 'd', x: 10, z: 20, rot: 0, placedAt: 0 }, deps)).toMatchObject({ id: 'B12', x: 11, y: 3, z: 20.5 });
   });
   it('建物を片付けると、ほこり', () => {
     const a = { ...base(), buildings: [{ id: 'b', designId: 'd', x: 10, z: 20, rot: 0, placedAt: 0 }] };

@@ -8,7 +8,7 @@ import { TerrainView } from './view/terrainView';
 import { ALL_PLOTS, FRAME, PLOT, PLOTS_PER_SIDE, START_PLOT, boundsOf, isOpen, openable, plotRect } from '../world/plots';
 import type { WorldData } from '../world/terrain';
 import type { BuildRequest, BuildResult } from './terrain/worker';
-import { History, newGarden, type GardenState } from './state';
+import { History, newGarden, type GardenState, type PlacedBuilding } from './state';
 import { loadGarden, saveGarden, saveShelf } from './save';
 import { cubiriumFileName, mergeShelf, parseCubirium, toCubirium } from './cubiriumFile';
 import { U } from '../render/materials';
@@ -18,7 +18,7 @@ import { Shelf, hint } from './ui/shelf';
 import { ClockDial } from './ui/clockDial';
 import { ControlsGuide } from './ui/controlsGuide';
 import { Effects } from '../render/effects';
-import { fxScaleFor, gardenFx, scaleBurst } from './gardenFx';
+import { buildingDoneFx, fxScaleFor, gardenFx, scaleBurst } from './gardenFx';
 import { footprintOf } from './buildings';
 import { Ghost } from './ui/ghost';
 import { Interact } from './ui/interact';
@@ -148,13 +148,17 @@ async function start() {
     effects.fx.burst = (b) => burst(scaleBurst(b, fxScaleFor(s.camera.position.distanceTo(s.controls.target))));
   }
   let fxPrev = history.current;
+  const fxDeps = () => {
+    const w = world;
+    return {
+      top: (x: number, z: number) => (w && x >= 0 && z >= 0 && x < w.size && z < w.size ? w.heights[x + z * w.size] : 0),
+      buildingCols: (b: PlacedBuilding) => { const d = shelfStore.design(b.designId); return d ? footprintOf(d, b.x, b.z, b.rot) : []; },
+    };
+  };
   const changed = () => {
     const g = history.current;
     const w = world;
-    for (const e of gardenFx(fxPrev, g, {
-      top: (x, z) => (w && x >= 0 && z >= 0 && x < w.size && z < w.size ? w.heights[x + z * w.size] : 0),
-      buildingCols: (b) => { const d = shelfStore.design(b.designId); return d ? footprintOf(d, b.x, b.z, b.rot) : []; },
-    })) effects.play(e);
+    for (const e of gardenFx(fxPrev, g, fxDeps())) effects.play(e);
     fxPrev = g;
     // 地形が変わらない変更は、すぐ見た目に反映する（変わる時は作り直しの返事で）
     if (!rebuild(g)) for (const f of onGarden) f(g);
@@ -174,6 +178,11 @@ async function start() {
   view.onMaterials = () => buildingView.setMaterial(view.buildingMat);
   s.garden.add(buildingView.group);
   const buildingCols = (g: GardenState) => buildingColsOf(g, shelfStore);
+  // 組み上がった時に、完成の紙吹雪
+  buildingView.onComplete = (id) => {
+    const b = history.current.buildings.find((x) => x.id === id);
+    if (b) effects.play(buildingDoneFx(b, fxDeps()));
+  };
   onGarden.push((g) => { if (world) buildingView.sync(g.buildings, (id) => shelfStore.design(id), world, Date.now()); });
 
   // ホイール・ピンチで寄る（カーソルの下へいつも同じ割合で）、トラックパッドの二本指・ホイールの押し込みで平行移動
