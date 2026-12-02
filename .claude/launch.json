@@ -53,6 +53,24 @@
         "--strictPort"
       ],
       "port": 5176
+    },
+    {
+      "name": "cubirium-preview",
+      "runtimeExecutable": "npx",
+      "runtimeArgs": [
+        "vite",
+        "preview",
+        "-c",
+        "vite.kai.config.ts",
+        "--mode",
+        "site",
+        "--outDir",
+        "dist-cubirium",
+        "--port",
+        "5178",
+        "--strictPort"
+      ],
+      "port": 5178
     }
   ]
 }

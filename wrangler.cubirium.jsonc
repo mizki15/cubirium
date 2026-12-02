@@ -1,0 +1,11 @@
+// Cubirium だけのサイト（Cloudflare Workers の静的アセット）。
+// npm run deploy:cubirium で、ビルド（dist-cubirium）してから公開する。今の版のサイトとは別の Worker
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "cubirium",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": "./dist-cubirium",
+    "not_found_handling": "404-page"
+  }
+}

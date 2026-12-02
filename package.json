@@ -12,6 +12,9 @@
     "test": "vitest run",
     "dev:lan": "vite --mode lan",
     "electron:dev": "node electron/dev.mjs",
+    "build:cubirium": "tsc --noEmit && vite build -c vite.kai.config.ts --mode site",
+    "preview:cubirium": "vite preview -c vite.kai.config.ts --mode site --outDir dist-cubirium --port 5178",
+    "deploy:cubirium": "npm run build:cubirium && npx wrangler deploy -c wrangler.cubirium.jsonc",
     "electron:build": "tsc --noEmit && vite build --mode electron && electron-builder --win portable"
   },
   "dependencies": {

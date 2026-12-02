@@ -13,3 +13,7 @@ release
 
 # 箱庭・改のビルドの出力（vite.kai.config.ts）
 dist-kai
+
+# Cubirium だけのサイトのビルドの出力（npm run build:cubirium）
+dist-cubirium
+.wrangler

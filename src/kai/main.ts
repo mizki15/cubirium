@@ -58,9 +58,11 @@ import { LAMP_KEY, loadLampMode, type LampMode } from './lamp';
 
 const loading = new Loading(document.getElementById('loading'));
 
-// キャッシュ（本番のビルドだけ。開発中は書き換えがすぐ見えるよう使わない）。改のページ（/kai〜）だけを受け持つ
+// キャッシュ（本番のビルドだけ。開発中は書き換えがすぐ見えるよう使わない）。
+// 今の版と同じサイトでは改のページ（/kai〜）だけを、Cubirium だけのサイト（--mode site）ではサイト全体を受け持つ
 if (import.meta.env.PROD && 'serviceWorker' in navigator) {
-  void navigator.serviceWorker.register(`${import.meta.env.BASE_URL}kai-sw.js`, { scope: `${import.meta.env.BASE_URL}kai` }).catch(() => {});
+  const scope = import.meta.env.MODE === 'site' ? import.meta.env.BASE_URL : `${import.meta.env.BASE_URL}kai`;
+  void navigator.serviceWorker.register(`${import.meta.env.BASE_URL}kai-sw.js`, { scope }).catch(() => {});
 }
 
 async function start() {

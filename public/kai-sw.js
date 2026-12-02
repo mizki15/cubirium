@@ -1,14 +1,15 @@
 /**
- * 箱庭・改のサービスワーカー（キャッシュ）。本番のビルドの時だけ、改のページ（/kai〜）に登録する（src/kai/main.ts）。
- * 今の版のページ（/ や /index.html）は受け持たない。
+ * 箱庭・改のサービスワーカー（キャッシュ）。本番のビルドの時だけ登録する（src/kai/main.ts）。
+ * 今の版と同じサイトでは改のページ（/kai〜）だけを受け持ち、今の版のページ（/ や /index.html）は受け持たない。
+ * Cubirium だけのサイトでは、サイト全体を受け持つ
  *
  * - /assets/（ビルドで名前に番号が付くプログラム・CSS）：一度取ったらキャッシュから出す（中身が変われば名前も変わる）
  * - /textures/・/hdri/・/models/*.glb（画像と模型）：一度取ったらキャッシュから出す（取り直さない）
- * - ページ（/kai.html）と模型の一覧（/models/models.json）：まずネットから（更新や、届いた模型がすぐ読まれるように）。
+ * - ページ（/kai.html。Cubirium だけのサイトでは / と /index.html）と模型の一覧（/models/models.json）：まずネットから（更新や、届いた模型がすぐ読まれるように）。
  *   つながらない時はキャッシュから
  * 画像や模型を同じ名前のまま差し替えた時と、決まりを変えた時は、CACHE の番号を上げる（古いキャッシュは消える）
  */
-const CACHE = 'kai-static-v1';
+const CACHE = 'kai-static-v2';
 
 self.addEventListener('install', () => self.skipWaiting());
 
@@ -47,6 +48,6 @@ self.addEventListener('fetch', (e) => {
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
   const p = url.pathname;
-  if (p === '/kai.html' || p === '/kai' || p === '/models/models.json') e.respondWith(networkFirst(req));
+  if (p === '/kai.html' || p === '/kai' || p === '/' || p === '/index.html' || p === '/models/models.json') e.respondWith(networkFirst(req));
   else if (p.startsWith('/assets/') || /^\/(textures|hdri|models)\//.test(p)) e.respondWith(cacheFirst(req));
 });
