@@ -42,6 +42,23 @@ describe('AI で建物を作る', () => {
     expect(reqs.length).toBe(2);
   });
 
+  it('屋根が V 字に裏返っていたら、1 回だけ直してもらう（直らなくてもその案を返す）', async () => {
+    const roof = (a: number) => JSON.stringify({ format_version: '1.12.0', 'minecraft:geometry': [{ description: { identifier: 'geometry.h' }, bones: [
+      { name: 'wood', pivot: [0, 0, 0], cubes: [{ origin: [-20, 0, -20], size: [40, 28, 40] }] },
+      { name: 'soil_c8403c_roof', pivot: [0, 40, 0], cubes: [
+        { origin: [-24, 40, -22], size: [24, 2, 44], pivot: [0, 40, 0], rotation: [0, 0, -a] },
+        { origin: [0, 40, -22], size: [24, 2, 44], pivot: [0, 40, 0], rotation: [0, 0, a] }] }] }] });
+    const { client, reqs } = fake([roof(-30), roof(30)]);
+    const r = await makeOne(client, '家');
+    expect(r.ok).toBe(true);
+    expect(reqs.length).toBe(2);
+    expect(JSON.stringify(reqs[1].messages)).toContain('upside down');
+    if (r.ok) expect(r.source).toBe(roof(30));
+    const again = fake([roof(-30), roof(-30)]);
+    expect((await makeOne(again.client, '家')).ok).toBe(true);
+    expect(again.reqs.length).toBe(2);
+  });
+
   it('2 回ともだめなら invalid', async () => {
     const { client, reqs } = fake([BAD, BAD, GOOD]);
     expect(await makeOne(client, '箱')).toEqual({ ok: false, reason: 'invalid' });

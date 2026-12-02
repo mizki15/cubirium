@@ -11,6 +11,7 @@ import { parseBuilding, type BuildingDesign } from '../../build/geoParse';
 import { thumbOf } from '../../ui/thumb';
 import { toGeometry } from '../view/terrainView';
 import { AI_MESSAGES, clientFor, makeThree, refine, type AiResult } from '../ai/claude';
+import { ROOF_FIX, invertedRoof } from '../ai/roofCheck';
 import type { ShelfStore } from '../shelfStore';
 
 export const KEY_STORAGE = 'kai:apiKey';
@@ -165,10 +166,13 @@ export class AiPanel {
     const shelve = el('button', { textContent: '棚に入れる', className: this.site ? 'primary' : '', onclick: () => { keep(); status.textContent = `「${d.name}」を棚に入れました`; } });
     const place = el('button', { textContent: '置く', className: 'primary', onclick: () => { const it = keep(); this.close(); this.onPlace(it.id); } });
     const badge = this.fitBadge(d);
+    const roofBad = invertedRoof(d);
+    if (roofBad) fix.value = '屋根が V 字に裏返っています。斜面が軒へ向かって下がるように、屋根の板の回転の符号を逆にしてください';
     const card = el('div', { className: 'aiCard' },
       el('img', { src: thumbFor(d), alt: d.name }),
       el('div', { className: 'name' }, `${d.name}（${d.cubes.length} 個の部品）`),
       ...(badge ? [badge] : []),
+      ...(roofBad ? [el('div', { className: 'fit bad' }, '△ 屋根が V 字に裏返っているかもしれません（直せます）')] : []),
       // 場所を選んで頼んだ時は、棚に入れるか、選んだ場所にそのまま置く
       el('div', {}, shelve, ...(this.site ? [this.placeAtButton(d, keep)] : [place])),
       el('div', { className: 'fix' }, fix, fixBtn));
@@ -211,8 +215,10 @@ export class AiPanel {
         const r = parseBuilding(text, KAI_LIMITS);
         if (r.ok) {
           const name = idea.value.trim().slice(0, 16) || r.design.name;
-          copyFix.hidden = true;
-          status.textContent = '読めました';
+          const roofBad = invertedRoof(r.design);
+          fixText = roofBad ? ROOF_FIX : '';
+          copyFix.hidden = !roofBad;
+          status.textContent = roofBad ? '読めました。屋根が V 字に裏返っているかもしれません。③ で直す文をコピーして、同じ会話に貼ってください' : '読めました';
           result.replaceChildren(this.card({ ...r.design, name }, text, idea.value, status));
           // キーが無いので「言葉で直す」は使えない
           result.querySelector('.fix')?.remove();

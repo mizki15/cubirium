@@ -1,6 +1,6 @@
 /**
  * 建物を置く・選ぶ・動かす・回す・片付ける（棚の「建物」）。
- * 足元は置く時にならす（GroundPlan）。建物どうしは立体で比べ、同じ列の同じ高さでぶつかる時だけ置けない
+ * 足元は置く時にならす。何があっても置ける（島の外にはみ出す時だけは置けない）
  */
 import type { WorldData } from '../world/terrain';
 import type { BuildingDesign } from '../build/geoParse';
@@ -8,11 +8,11 @@ import type { GardenState, PlacedBuilding } from './state';
 import type { ShelfStore } from './shelfStore';
 import type { Placeable, ToolHandler } from './ui/interact';
 import type { Flat } from './terrain/shapes';
-import { MAX_STEP, buildingBase, footprintOf, planGround, type GroundPlan } from './buildings';
+import { MAX_STEP, footprintOf, type GroundPlan } from './buildings';
 import { outlineCols } from './buildShape';
 import { clearUnder } from './brush';
 import { newId } from './placeShapes';
-import { solidOf, solidsCollide, type Solid } from './solid';
+import { solidOf, type Solid } from './solid';
 
 export function buildingColsOf(g: GardenState, shelf: ShelfStore, except?: string): number[] {
   const out: number[] = [];
@@ -63,26 +63,23 @@ type Decor = () => ReadonlySet<number>;
 const noDecor: Decor = () => new Set();
 
 /**
- * 置けるか（置けるならならす高さも。置けなければ理由も）：足元の地面・道・ほかの建物（立体）。
- * 足元の木と花（植えた物・生えている物）は、置く時に消すので邪魔にならない
+ * 置けるか（置けるならならす高さも。置けなければ理由も）。
+ * 岩・道・ほかの建物・段差・水があっても置ける（足元は置く時にならし、木と花は消す）。島の外にはみ出す時だけは置けない。
+ * ならす高さは、足元の陸の高さの真ん中（陸が無ければ水面）
  */
 function fits(shelf: ShelfStore, g: GardenState, w: WorldData, b: Omit<PlacedBuilding, 'id' | 'placedAt'>, except?: string, decor: Decor = noDecor) {
+  void g; void except; void decor;
   const d = shelf.design(b.designId);
   if (!d) return { cols: [], ok: false, ground: 0, reason: '棚に無い建物です' };
   const cols = footprintOf(d, b.x, b.z, b.rot);
-  const no = (reason: string) => ({ cols, ok: false, ground: 0, reason });
-  // 道とは足元で比べる（建物どうしは下で立体に。木と花は置く時に消す）
-  const plan = planGround(w, cols, new Set(g.paths.flatMap((p) => p.cols)));
-  if (!plan.ok) return no(reasonText(plan));
-  const dec = decor();
-  if (!plan.land.every((c) => w.walkable[c] === 1 || dec.has(c))) return no('岩があります（別の所へ）');
-  const me = solidCached(d, b.x, b.z, b.rot);
-  for (const o of g.buildings) {
-    if (o.id === except) continue;
-    const od = shelf.design(o.designId);
-    if (od && solidsCollide(me, plan.ground, solidCached(od, o.x, o.z, o.rot), buildingBase(o, od, w.heights))) return no(`ほかの建物（${od.name}）とぶつかります`);
-  }
-  return { cols, ok: true, ground: plan.ground, reason: undefined as string | undefined };
+  return { cols, ...groundOf(w, cols) };
+}
+
+/** 足元の高さ（陸の高さの真ん中）。島の外にはみ出せば置けない */
+function groundOf(w: WorldData, cols: readonly number[]): { ok: boolean; ground: number; reason: string | undefined } {
+  if (!cols.length || cols.some((c) => w.heights[c] <= 0)) return { ok: false, ground: 0, reason: reasonText({ reason: 'outside' }) };
+  const hs = cols.map((c) => w.heights[c]).filter((h) => h >= w.waterLevel).sort((a, b) => a - b);
+  return { ok: true, ground: hs.length ? hs[Math.floor(hs.length / 2)] : w.waterLevel, reason: undefined };
 }
 
 /** 置けるか・置いた時の底の高さ・置けない理由（置く前の半透明の見本に使う） */

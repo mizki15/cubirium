@@ -20,6 +20,7 @@ import { Interact } from './ui/interact';
 import { createModeSwitch } from './ui/modes';
 import { Photo } from './ui/photo';
 import { loadLampAt, setupLampDrag } from './lampDrag';
+import { AnimalGrab } from './life/grab';
 import { shapePlaceable, shapeTool } from './placeShapes';
 import { clearTool, occupied, plantOneTool, plantPlaceable, plantTool } from './brush';
 import { pathEraseTool, pathPlaceable, pathTool } from './paths';
@@ -188,6 +189,8 @@ async function start() {
   const lifeGroup = new THREE.Group();
   s.garden.add(lifeGroup);
   const life = new LifeManager({ group: lifeGroup, history, design: (id) => shelfStore.design(id), treeShape: (p) => view.treeShape(p), fireflies });
+  // 動物を右ダブルクリックで持ち上げ、右クリックで置く
+  const grab = new AnimalGrab({ scene: s, life, lifeGroup, world: () => world, uiRoot: ui, enabled: () => !menus.open && !photo.active });
   onGarden.push((g) => { if (world) life.sync(g, world, genDecor); });
 
   // ---- 画面 ----
@@ -439,6 +442,7 @@ async function start() {
     interact.placeBar();
     buildingView.update(Date.now());
     buildingPreview.tick(dt);
+    grab.update(dt);
     const t = history.current.time;
     life.update(dt, t.hour, t.season);
     // ホタル：夜・春〜秋（夏が一番多い）

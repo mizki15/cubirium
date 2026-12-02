@@ -7,6 +7,7 @@ import { buildFixPrompt } from '../../build/aiPrompt';
 import { kaiPrompt } from './prompt';
 import { KAI_LIMITS } from '../buildShape';
 import { parseBuilding, type BuildingDesign } from '../../build/geoParse';
+import { ROOF_FIX, invertedRoof } from './roofCheck';
 
 export const MODEL = 'claude-opus-5-5';
 
@@ -47,7 +48,7 @@ function failOf(e: unknown): AiFail {
   return 'invalid';
 }
 
-/** 頼む文から作る。検査で問題があれば、直してもらうのは 1 回だけ */
+/** 頼む文から作る。検査で問題があるか、屋根が V 字に裏返っていれば、直してもらうのは 1 回だけ（裏返りが直らなくても、その案は返す） */
 async function make(client: Anthropic, prompt: string, name: string): Promise<AiResult> {
   try {
     const turns: Turn[] = [{ role: 'user', content: prompt }];
@@ -55,7 +56,10 @@ async function make(client: Anthropic, prompt: string, name: string): Promise<Ai
       const text = await ask(client, turns);
       if (text === null) return { ok: false, reason: 'refused' };
       const r = parseBuilding(text, KAI_LIMITS);
-      if (r.ok) return { ok: true, design: { ...r.design, name }, source: text };
+      if (r.ok) {
+        if (attempt === 0 && invertedRoof(r.design)) { turns.push({ role: 'assistant', content: text }, { role: 'user', content: ROOF_FIX }); continue; }
+        return { ok: true, design: { ...r.design, name }, source: text };
+      }
       turns.push({ role: 'assistant', content: text }, { role: 'user', content: buildFixPrompt(r.issues) });
     }
     return { ok: false, reason: 'invalid' };

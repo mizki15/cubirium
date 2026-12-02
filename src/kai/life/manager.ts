@@ -53,6 +53,8 @@ export class LifeManager {
   private groundH: Int16Array | null = null;
   private trees = new Map<number, Placement>();
   private visitT = VISIT_CHECK_S - 3;
+  /** 持ち上げている住人（その間は歩かせない） */
+  private held: number | null = null;
   private saveT = 0;
 
   constructor(private d: LifeDeps) {}
@@ -144,6 +146,7 @@ export class LifeManager {
 
   private addAnimal(r: ResidentState) {
     const a = makeResident(this.world!, r.species, r.x, r.z, r.id, r.name);
+    a.object.userData.kaiResident = r.id;
     a.object.userData.kaiLabel = () => `${SPECIES[r.species].icon} ${SPECIES[r.species].name}の${r.name}（${ACTIVITY_NAMES[a.activity]}）`;
     this.animals.set(r.id, a);
     this.d.group.add(a.object);
@@ -248,7 +251,7 @@ export class LifeManager {
 
   update(dt: number, hour: number, season: number) {
     const m: Moment = { season, seasonProgress: 0.3, hour, raining: false };
-    for (const a of this.animals.values()) a.update(dt, hour);
+    for (const [id, a] of this.animals) if (id !== this.held) a.update(dt, hour);
     for (const v of this.visitors) v.update(dt);
     const now = performance.now();
     const due = this.pending.filter((p) => p.at <= now);
@@ -269,6 +272,42 @@ export class LifeManager {
   hoverText(obj: THREE.Object3D | null): string | null {
     for (let o = obj; o; o = o.parent) { const f = o.userData.kaiLabel; if (typeof f === 'function') return f(); }
     return null;
+  }
+
+  /** その物が住人なら、住人の id（違えば null） */
+  residentOf(obj: THREE.Object3D | null): number | null {
+    for (let o = obj; o; o = o.parent) { const id = o.userData.kaiResident; if (typeof id === 'number') return this.animals.has(id) ? id : null; }
+    return null;
+  }
+
+  /** 住人を持ち上げる（置くか戻すまで歩かない） */
+  pickUp(id: number) { if (this.animals.has(id)) this.held = id; }
+
+  /** 持ち上げた住人を (x, y, z)（場面の座標）に浮かせる。t：持ってからの秒数（少し揺らす） */
+  hold(id: number, x: number, y: number, z: number, t: number) {
+    const a = this.animals.get(id);
+    if (!a || id !== this.held) return;
+    a.object.position.set(x, y, z);
+    a.object.rotation.set(Math.sin(t * 5) * 0.12, a.object.rotation.y, Math.cos(t * 4) * 0.1);
+  }
+
+  /** 持ち上げた住人を (x, z) の列に置く（そこから暮らしを続ける。居場所は保存する） */
+  putDown(id: number, x: number, z: number) {
+    const a = this.animals.get(id);
+    this.held = null;
+    if (!a) return;
+    a.object.removeFromParent();
+    this.animals.delete(id);
+    const g = this.d.history.current;
+    this.d.history.replace({ ...g, residents: g.residents.map((r) => (r.id === id ? { ...r, x, z } : r)) });
+    this.syncAnimals();
+  }
+
+  /** 持ち上げた住人を、元の所に戻す */
+  putBack(id: number) {
+    const a = this.animals.get(id);
+    this.held = null;
+    a?.object.rotation.set(0, a.object.rotation.y, 0);
   }
 
   /** 開発用：次のフレームで、訪問者が来るかを決める */
