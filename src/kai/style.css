@@ -148,7 +148,7 @@ button .icon.after { margin: 0 0 0 0.35em; }
 .aiCard .fit.bad { color: var(--warn); }
 
 /* 建てる場所を選んで AI に頼む（ui/siteSelect.ts） */
-.siteBar { position: absolute; top: 76px; left: calc(318px + (100vw - 318px - 262px) / 2); transform: translateX(-50%); width: min(620px, calc(100vw - 640px)); box-sizing: border-box; min-width: 340px; display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding: 12px 14px; z-index: 4; }
+.siteBar { position: absolute; bottom: 18px; left: 50%; transform: translateX(-50%); width: min(620px, calc(100vw - 32px)); box-sizing: border-box; min-width: 340px; display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding: 12px 14px; z-index: 4; }
 .siteBar > b { margin-right: 8px; font-weight: 600; letter-spacing: 0.1em; }
 .siteBar > .hint { flex-basis: 100%; margin-left: 0; }
 .siteBar textarea { flex-basis: 100%; }
