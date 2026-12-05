@@ -10,7 +10,8 @@ import { KAI_LIMITS } from '../buildShape';
 import { buildBuildingMesh } from '../../build/geoMesh';
 import { parseBuilding, type BuildingDesign } from '../../build/geoParse';
 import { rasterThumb } from '../view/thumbRaster';
-import { AI_MESSAGES, clientFor, makeThree, refine, type AiResult } from '../ai/claude';
+import type { AiResult } from '../ai/claude';
+import { AI_LOAD_ERROR, AI_MESSAGES } from '../ai/messages';
 import { ROOF_FIX, invertedRoof } from '../ai/roofCheck';
 import type { ShelfStore } from '../shelfStore';
 import { icon } from './icon';
@@ -96,13 +97,14 @@ export class AiPanel {
   private get key() { return this.store.getItem(KEY_STORAGE) ?? ''; }
 
   private render() {
+    const claude = import('../ai/claude').catch(() => null);
     this.root.replaceChildren(
       el('div', { className: 'aiHead' },
         el('b', {}, icon('ai'), this.site ? '選んだ場所に AI と建物を作る' : 'AI と建物を設計する'),
         el('span', { className: 'headBtns' },
           ...(this.site ? [el('button', { className: 'small back', title: '場所選び（③ 何を作る？）に戻る', onclick: () => { const s = this.site!.site; this.close(); this.onBack(s, this.ideaDraft); } }, icon('back'), '戻る')] : []),
           el('button', { className: 'small', title: '閉じる', onclick: () => this.close() }, icon('close')))),
-      this.key ? this.inApp() : this.copyPaste(),
+      this.key ? this.inApp(claude) : this.copyPaste(),
     );
   }
 
@@ -145,22 +147,29 @@ export class AiPanel {
   }
 
   /** アプリの中で：言葉 → 3 案 → 選ぶ。選んだ案は言葉で手直しできる */
-  private inApp() {
+  private inApp(claude: Promise<typeof import('../ai/claude') | null>) {
     const idea = this.ideaBox();
     const status = el('p', { className: 'hint' });
     const results = el('div', { className: 'aiResults' });
-    const go = el('button', { textContent: '3 案つくる', className: 'primary' });
-    go.onclick = async () => {
-      if (!idea.value.trim()) { status.textContent = '作ってほしいものを書いてください'; return; }
-      go.disabled = true;
-      status.textContent = '作っています…（1 分ほどかかることがあります）';
-      results.replaceChildren(...[0, 1, 2].map(() => el('div', { className: 'aiCard busy' }, icon('wait'))));
-      const rs = await makeThree(clientFor(this.key), idea.value, this.site?.text);
+    const go = el('button', { textContent: '3 案つくる', className: 'primary', disabled: true });
+    // 場所を選んで頼んだ時は、読み込みが終わったら作り始める。
+    const autoStart = this.site && this.pendingIdea;
+    if (autoStart) this.pendingIdea = '';
+    void claude.then((api) => {
+      if (!api) { status.textContent = AI_LOAD_ERROR; return; }
+      go.onclick = async () => {
+        const prompt = idea.value;
+        if (!prompt.trim()) { status.textContent = '作ってほしいものを書いてください'; return; }
+        go.disabled = true;
+        status.textContent = '作っています…（1 分ほどかかることがあります）';
+        results.replaceChildren(...[0, 1, 2].map(() => el('div', { className: 'aiCard busy' }, icon('wait'))));
+        const rs = await api.makeThree(api.clientFor(this.key), prompt, this.site?.text);
+        go.disabled = false;
+        this.showResults(rs, results, status, prompt);
+      };
       go.disabled = false;
-      this.showResults(rs, results, status, idea.value);
-    };
-    // 場所を選んで頼んだ時は、すぐ作り始める
-    if (this.site && this.pendingIdea) { this.pendingIdea = ''; setTimeout(() => go.click(), 0); }
+      if (autoStart && !this.root.hidden && this.root.contains(go)) go.click();
+    });
     // Enter で作り始める
     idea.addEventListener('keydown', (e) => { if (isSubmitEnter(e)) { e.preventDefault(); if (!go.disabled) go.click(); } });
     return el('div', {}, idea, go, status, results);
@@ -194,11 +203,17 @@ export class AiPanel {
       if (!fix.value.trim()) return;
       fixBtn.disabled = true;
       status.textContent = '直しています…';
-      const r = await refine(clientFor(this.key), source, fix.value, this.site?.text);
-      fixBtn.disabled = false;
-      if (!r.ok) { status.textContent = AI_MESSAGES[r.reason]; return; }
-      status.textContent = '直した案を足しました（元の案も残っています）';
-      card.after(this.card(r.design, r.source, `${prompt} / ${fix.value}`, status));
+      try {
+        const { clientFor, refine } = await import('../ai/claude');
+        const r = await refine(clientFor(this.key), source, fix.value, this.site?.text);
+        if (!r.ok) { status.textContent = AI_MESSAGES[r.reason]; return; }
+        status.textContent = '直した案を足しました（元の案も残っています）';
+        card.after(this.card(r.design, r.source, `${prompt} / ${fix.value}`, status));
+      } catch {
+        status.textContent = AI_LOAD_ERROR;
+      } finally {
+        fixBtn.disabled = false;
+      }
     };
     return card;
   }

@@ -23,7 +23,14 @@ export default defineConfig(({ mode }) => ({
   appType: 'mpa',
   build: {
     outDir: 'dist-cubirium',
-    rolldownOptions: { input: 'kai.html' },
+    rolldownOptions: {
+      input: 'kai.html',
+      output: {
+        codeSplitting: {
+          groups: [{ name: 'three', test: /[\\/]node_modules[\\/]three[\\/]/ }],
+        },
+      },
+    },
   },
   // WebGPU を同じ Wi-Fi の端末で使えるように、LAN モードでは自己署名の HTTPS にする。
   plugins: [kaiAsIndex, ...(mode === 'lan' ? [basicSsl()] : [])],

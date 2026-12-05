@@ -7,19 +7,12 @@ import { buildFixPrompt } from '../../build/aiPrompt';
 import { kaiPrompt } from './prompt';
 import { KAI_LIMITS } from '../buildShape';
 import { parseBuilding, type BuildingDesign } from '../../build/geoParse';
+import type { AiFail } from './messages';
 import { ROOF_FIX, invertedRoof } from './roofCheck';
 
 export const MODEL = 'claude-opus-5-5';
 
-export type AiFail = 'key' | 'network' | 'refused' | 'invalid';
 export type AiResult = { ok: true; design: BuildingDesign; source: string } | { ok: false; reason: AiFail };
-
-export const AI_MESSAGES: Record<AiFail, string> = {
-  key: 'API キーを確かめてください',
-  network: 'つながりませんでした。少し待ってからもう一度',
-  refused: 'この頼み方では作れませんでした。言い方を変えてみてください',
-  invalid: 'うまく作れませんでした',
-};
 
 export function clientFor(apiKey: string): Anthropic {
   return new Anthropic({ apiKey, dangerouslyAllowBrowser: true });
