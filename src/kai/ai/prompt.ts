@@ -77,6 +77,19 @@ export const MISTAKES = `## Rules that must never be broken (the most common mis
 * Symmetry: if the building should be symmetric, make the left and right halves match exactly (same sizes, mirrored positions)
 * Checklist before you output: (1) no coplanar overlapping faces, (2) left/right not swapped, (3) entrance on the -Z side, (4) ridge along the longer side, both slopes meet, and every roof plane's outer edge is lower than the ridge (not a V), (5) nothing floats or goes below y = 0, (6) no gaps between walls and roof, (7) every size and count within the limits`;
 
+/** スキル（docs/skills/cubirium-building/SKILL.md）の名前 */
+export const SKILL_NAME = 'cubirium-building';
+
+/**
+ * スキルを入れた AI に渡す短い文：作ってほしいものと建てる場所だけ（仕様と見本はスキルにある）。
+ * 見出し「What to build」「Building site」はスキルの説明にあり、スキルが呼ばれる手がかりになる
+ */
+export function skillPrompt(idea: string, site?: string): string {
+  return `Use the ${SKILL_NAME} skill to build this, and output only the JSON.
+## What to build (it may be written in Japanese)
+${idea.trim()}${site ? `\n${site}` : ''}`;
+}
+
 /**
  * AI に渡す説明文。site：建てる場所の説明（site.ts の sitePrompt。あれば大きさの目安の代わりに場所に合わせる）。block：マイブロック（v0.20.6。1 × 1 × 1 の中に収まる小さな物。立方体を埋める必要は無い）
  */
