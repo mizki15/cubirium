@@ -21,8 +21,9 @@ const kaiAsIndex: Plugin = {
 
 export default defineConfig(({ mode }) => ({
   appType: 'mpa',
+  base: mode === 'electron' ? './' : '/',
   build: {
-    outDir: 'dist-cubirium',
+    outDir: mode === 'electron' ? 'dist-electron' : 'dist-cubirium',
     rolldownOptions: {
       input: 'kai.html',
       output: {

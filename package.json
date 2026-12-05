@@ -31,8 +31,8 @@
     "vitest": "^5.1.0"
   },
   "build": {
-    "appId": "io.github.mizki15.hakoniwa",
-    "productName": "Hakoniwa",
+    "appId": "io.github.mizki15.cubirium",
+    "productName": "Cubirium",
     "directories": {
       "output": "release"
     },
@@ -46,7 +46,7 @@
       "target": "portable"
     },
     "portable": {
-      "artifactName": "Hakoniwa-portable.exe"
+      "artifactName": "Cubirium-portable.exe"
     }
   }
 }

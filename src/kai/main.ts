@@ -60,10 +60,10 @@ import { LAMP_KEY, loadLampMode, type LampMode } from './lamp';
 const loading = new Loading(document.getElementById('loading'));
 
 // キャッシュ（本番のビルドだけ。開発中は書き換えがすぐ見えるよう使わない）。
-// 今の版と同じサイトでは改のページ（/kai〜）だけを、Cubirium だけのサイト（--mode site）ではサイト全体を受け持つ
+// ブラウザ版のサイト全体を受け持つ。Electron の file:// などで登録に失敗してもそのまま起動する。
 if (import.meta.env.PROD && 'serviceWorker' in navigator) {
-  const scope = import.meta.env.MODE === 'site' ? import.meta.env.BASE_URL : `${import.meta.env.BASE_URL}kai`;
-  void navigator.serviceWorker.register(`${import.meta.env.BASE_URL}kai-sw.js`, { scope }).catch(() => {});
+  const base = import.meta.env.BASE_URL;
+  void navigator.serviceWorker.register(`${base}kai-sw.js`, { scope: base }).catch(() => {});
 }
 
 async function start() {
