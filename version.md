@@ -1,6 +1,6 @@
 # バージョン履歴
 
-箱庭アプリの更新を、まとまりごとにバージョンに分けたものです。古い順に並べています。
+[mizki15/cubirium](https://github.com/mizki15/cubirium) の変更と、引き継いだ旧版 Hakoniwa の履歴を古い順に並べています。
 日付は 2026 年のコミットの日時です。かっこ内は対応するコミットです。
 公開先の更新（ポートフォリオ [legendary-pancake](https://github.com/mizki15/legendary-pancake)）も、同じ時期のバージョンに書いています。
 
@@ -69,7 +69,7 @@
 （a16d486〜8e3d26a）
 
 ## v0.7.0 — 初めての公開（11/20）
-- ポートフォリオの `/hakoniwa/` で公開（Render）。ポートフォリオ用のビルド `npm run build:portfolio`
+- ポートフォリオの `/hakoniwa/` で公開（Render）
 - legendary-pancake：PR #10（6202ab9）
 
 （c67f260〜e5c2c81）
@@ -91,7 +91,7 @@
 
 ## v0.9.0 — Google 同期と Cloudflare Pages（11/21）
 - Google アカウントでログインし、Drive と自動で同期（編集のたびに、手が止まって 3 秒後に送る。窓に戻った時と 1 分ごとに追いつく）。スマホは見るだけ
-- 公開先を Cloudflare Pages（https://miniature-hakoniwa.pages.dev/）へ移す。ポートフォリオの `/hakoniwa/` はそこへ転送（legendary-pancake：fcf98d3）
+- 旧版は [mizki15/miniature-hakoniwa](https://github.com/mizki15/miniature-hakoniwa) で公開している。
 - 同期の見直し：送り終えてから変更の印を下ろす、別アカウント・途中のログアウトで結果を捨てる など
 
 （7d8ae74〜5b573a4）
@@ -291,3 +291,10 @@
 - 開発用のページを 2 つ（開発サーバーの時だけ。デバッグ画面にリンク）
   - models.html：住人・訪問者・作物（4 段階）・苗木・木・花・草・小石・葦・道・ブロック・記念の飾りの 3D モデルを、見出しごとに並べて見る
   - sounds.html：効果音を ID ごとに、ゲームと同じ処理（長さ・大きさ・速さ・こもり・楽器の音・揺らぎ）で聴く。録音そのまま・環境音のループ・全部を順に、も
+
+## Cubirium 専用リポジトリ（12/6）
+
+- 本番のビルド対象を Cubirium に統一。Web 版の公開は [Cubirium の公開手順](docs/公開-cubirium.md) を参照。
+- エフェクトのアトラスをアルファ付き WebP に変換し、サービスワーカーでキャッシュする。
+- Claude SDK は AI パネルを開いた時に読み込む。three.js は独立したチャンクに分けた。
+- Electron 版も Cubirium を起動し、Windows 用のファイル名は `Cubirium-portable.exe` になった。

@@ -1,19 +1,41 @@
 /// <reference types="vitest/config" />
-import { defineConfig } from 'vite';
-import { configDefaults } from 'vitest/config';
+import { renameSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { defineConfig, type Plugin } from 'vite';
 import basicSsl from '@vitejs/plugin-basic-ssl';
+import { configDefaults } from 'vitest/config';
 
-// `npm run dev:lan`：同じ Wi-Fi の端末（ノート PC・スマホ）から開けるようにする。
-// WebGPU は https（か localhost）でしか使えないので、自己署名の証明書で https にする。
-// 初めて開く時はブラウザに警告が出るので「詳細設定 → アクセスする」で進む。
-// `--mode electron`：デスクトップ版（electron/）。file:// で開くので base を './' にし、
-// public/icons やワーカーを相対パスで読む。出力はブラウザ版の dist と分けて dist-electron に。
-// ブラウザ版のビルド（npm run build）は今までどおり base '/'・出力 dist。
+const kaiAsIndex: Plugin = {
+  name: 'cubirium-index',
+  configureServer(server) {
+    server.middlewares.use((req, _res, next) => {
+      req.url = req.url?.replace(/^\/(?:index\.html)?(?=\?|$)/, '/kai.html');
+      next();
+    });
+  },
+  writeBundle({ dir }) {
+    if (!dir) return;
+    renameSync(resolve(dir, 'kai.html'), resolve(dir, 'index.html'));
+  },
+};
+
 export default defineConfig(({ mode }) => ({
+  appType: 'mpa',
   base: mode === 'electron' ? './' : '/',
-  build: mode === 'electron' ? { outDir: 'dist-electron', emptyOutDir: true } : undefined,
-  plugins: mode === 'lan' ? [basicSsl()] : [],
+  build: {
+    outDir: mode === 'electron' ? 'dist-electron' : 'dist-cubirium',
+    rolldownOptions: {
+      input: 'kai.html',
+      output: {
+        codeSplitting: {
+          groups: [{ name: 'three', test: /[\\/]node_modules[\\/]three[\\/]/ }],
+        },
+      },
+    },
+  },
+  // WebGPU を同じ Wi-Fi の端末で使えるように、LAN モードでは自己署名の HTTPS にする。
+  plugins: [kaiAsIndex, ...(mode === 'lan' ? [basicSsl()] : [])],
   server: mode === 'lan' ? { host: true, port: 5173 } : undefined,
-  // テストはこのアプリの src だけ（リポジトリの外の作業フォルダ chatgpt/ などは見ない）
+  preview: { port: 5178, strictPort: true },
   test: { include: ['src/**/*.test.ts'], exclude: [...configDefaults.exclude, 'chatgpt/**'] },
 }));

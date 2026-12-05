@@ -3,7 +3,6 @@ import { createWorld, generatePlot, DEFAULT_PARAMS } from '../world/terrain';
 import { FRAME, START_PLOT } from '../world/plots';
 import { countEnvironment, emptyEnv, type EnvCounts, type Land } from './environment';
 import { DEEP_MIN_COLS, HIGH_MIN_COLS, RESIDENT_NEEDS, RESIDENT_ORDER, RESIDENT_RULES, RESIDENT_WHEN, VISITORS, meetsNeeds, type Moment, type Needs } from './species';
-import { residentCap } from './ecosystem';
 
 /**
  * 割合と上限の条件（設計メモ 1・10 章）：
@@ -137,12 +136,5 @@ describe('v0.16 conditions', () => {
     // ひつじ（森 10% まで）とくま（森 35% 以上）
     expect(RESIDENT_RULES.bear({ ...envFor(RESIDENT_NEEDS.sheep), forest: 35, deepWater: DEEP_MIN_COLS })).toBe(true);
     expect(RESIDENT_RULES.sheep({ ...envFor(RESIDENT_NEEDS.sheep), forest: 35 })).toBe(false);
-  });
-});
-
-describe('resident cap', () => {
-  it('stays at plots × 3, up to 24', () => {
-    expect(residentCap(1)).toBe(3);
-    expect(residentCap(16)).toBe(24);
   });
 });

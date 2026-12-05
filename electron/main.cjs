@@ -13,7 +13,7 @@ function createWindow() {
     width: 1280,
     height: 800,
     backgroundColor: '#1d2a33',
-    title: '生き物を呼ぶ箱庭',
+    title: 'Cubirium',
     autoHideMenuBar: true,
     webPreferences: {
       contextIsolation: true,

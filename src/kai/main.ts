@@ -5,7 +5,7 @@ import './style.css';
 import * as THREE from 'three/webgpu';
 import { createScene } from './scene';
 import { TerrainView } from './view/terrainView';
-import { ALL_PLOTS, FRAME, PLOT, PLOTS_PER_SIDE, START_PLOT, boundsOf, isOpen, openable, plotRect } from '../world/plots';
+import { ALL_PLOTS, FRAME, PLOT, START_PLOT, boundsOf, plotRect } from '../world/plots';
 import type { WorldData } from '../world/terrain';
 import type { BuildRequest, BuildResult } from './terrain/worker';
 import { History, newGarden, type GardenState, type PlacedBuilding } from './state';
@@ -14,7 +14,7 @@ import { cubiriumFileName, mergeShelf, parseCubirium, toCubirium } from './cubir
 import { U } from '../render/materials';
 import { advance } from './clock';
 import { applyLook } from './look';
-import { Shelf, hint } from './ui/shelf';
+import { Shelf } from './ui/shelf';
 import { ClockDial } from './ui/clockDial';
 import { ControlsGuide } from './ui/controlsGuide';
 import { Effects } from '../render/effects';
@@ -36,7 +36,7 @@ import { ConfirmPlace } from './ui/confirmPlace';
 import { buildingColsOf, buildingFit, buildingFlats, buildingPlaceable, buildingTool, placeBuilding, placeReason } from './placeBuildings';
 import { blockTool, levelTool, waterTool } from './level';
 import type { Flat } from './terrain/shapes';
-import { AiPanel, thumbFor } from './ui/aiPanel';
+import { AiPanel } from './ui/aiPanel';
 import { LifeManager } from './life/manager';
 import { Fireflies } from '../creatures/fireflies';
 import { SKY } from '../render/sky';
@@ -60,10 +60,10 @@ import { LAMP_KEY, loadLampMode, type LampMode } from './lamp';
 const loading = new Loading(document.getElementById('loading'));
 
 // キャッシュ（本番のビルドだけ。開発中は書き換えがすぐ見えるよう使わない）。
-// 今の版と同じサイトでは改のページ（/kai〜）だけを、Cubirium だけのサイト（--mode site）ではサイト全体を受け持つ
+// ブラウザ版のサイト全体を受け持つ。Electron の file:// などで登録に失敗してもそのまま起動する。
 if (import.meta.env.PROD && 'serviceWorker' in navigator) {
-  const scope = import.meta.env.MODE === 'site' ? import.meta.env.BASE_URL : `${import.meta.env.BASE_URL}kai`;
-  void navigator.serviceWorker.register(`${import.meta.env.BASE_URL}kai-sw.js`, { scope }).catch(() => {});
+  const base = import.meta.env.BASE_URL;
+  void navigator.serviceWorker.register(`${base}kai-sw.js`, { scope: base }).catch(() => {});
 }
 
 async function start() {
@@ -144,7 +144,7 @@ async function start() {
   // 変更から 1 秒まとめて保存する
   let saveTimer = 0;
   // 建てた・片付けた・伐採した時などの粒（今の版のエフェクト。docs/エフェクト一覧.md）
-  const effects = new Effects(`${import.meta.env.BASE_URL}fx/atlas.png`);
+  const effects = new Effects(`${import.meta.env.BASE_URL}fx/atlas.webp`);
   effects.fx.half = FRAME / 2;
   s.scene.add(effects.fx.object);
   {
@@ -162,7 +162,6 @@ async function start() {
   };
   const changed = () => {
     const g = history.current;
-    const w = world;
     for (const e of gardenFx(fxPrev, g, fxDeps())) effects.play(e);
     fxPrev = g;
     // 地形が変わらない変更は、すぐ見た目に反映する（変わる時は作り直しの返事で）

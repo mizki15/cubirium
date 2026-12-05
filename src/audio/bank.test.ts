@@ -2,11 +2,11 @@ import { describe, it, expect } from 'vitest';
 import { CUES, normGain } from './bank';
 import { MELODY, noteHz } from './tones';
 
-/** public/sfx にあるファイル（Vite の glob で、読み込まずに名前だけ） */
-const FILES = new Set(Object.keys(import.meta.glob('/public/sfx/*.ogg')).map((k) => k.replace(/^.*\/(.+)\.ogg$/, '$1')));
+/** src/debug/sfx にあるファイル（Vite の glob で、読み込まずに名前だけ） */
+const FILES = new Set(Object.keys(import.meta.glob('/src/debug/sfx/*.ogg')).map((k) => k.replace(/^.*\/(.+)\.ogg$/, '$1')));
 
 describe('sound bank (v0.21.1)', () => {
-  it('every recorded cue has its file in public/sfx and a measured peak', () => {
+  it('every recorded cue has its file in src/debug/sfx and a measured peak', () => {
     for (const [id, c] of Object.entries(CUES)) {
       if (!c.f) { expect(c.tones?.length, id).toBeGreaterThan(0); continue; }
       expect(FILES.has(c.f), `${id} → ${c.f}`).toBe(true);

@@ -1,4 +1,4 @@
-// 箱庭の効果音を lumina-sfx のカタログから書き出す（public/sfx/*.ogg）。使い方：node scripts/build-sfx.mjs public/sfx [名前…]
+// 箱庭の効果音を lumina-sfx のカタログから書き出す（src/debug/sfx/*.ogg）。使い方：node scripts/build-sfx.mjs src/debug/sfx [名前…]
 // LUM は lumina-sfx スキルの場所。書き出したら、大きさ（ピーク）を測り直して src/audio/bank.ts の PEAK に入れる
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';

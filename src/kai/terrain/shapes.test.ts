@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { createWorld, WATER_LEVEL, type World } from '../../world/terrain';
 import { DIRT, GRASS, SAND, WATER } from '../../world/blocks';
 import { FRAME, START_PLOT, plotRect } from '../../world/plots';
-import { applyShapes, footprint, seededRand, type PlacedShape } from './shapes';
+import { applyShapes, seededRand, type PlacedShape } from './shapes';
 
 const R = plotRect(START_PLOT);
 const CX = (R.x0 + R.x1) / 2, CZ = (R.z0 + R.z1) / 2;

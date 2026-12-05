@@ -78,10 +78,8 @@ export async function createScene(app: HTMLElement): Promise<KaiScene> {
   new ResizeObserver(fit).observe(app);
   fit();
 
-  let extentNow = 64;
   let focusSmoothed = -1;
   const setExtent = (extent: number) => {
-    extentNow = extent;
     camera.far = Math.max(512, extent * 8);
     camera.updateProjectionMatrix();
     controls.maxDistance = extent * 3.2;
