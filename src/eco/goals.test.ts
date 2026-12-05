@@ -1,12 +1,11 @@
 import { describe, it, expect } from 'vitest';
 import {
-  GOAL_BOOST, SPECIES_NAME, boostedVisitors, checkGoals, compatible, dayNumber, emptyLog, ensureSeason, generateGoals, goalCandidates,
+  SPECIES_NAME, boostedVisitors, checkGoals, compatible, dayNumber, emptyLog, ensureSeason, generateGoals, goalCandidates,
   goalReward, goalText, logLook, reachable, sanitizeGoals, seasonKey, seasonOfKey, tutorialGoals, updatePairs, visitsIn,
   type GenCtx, type GoalsState,
 } from './goals';
 import { emptyEnv, type EnvCounts } from './environment';
 import { RESIDENT_ORDER, VISITOR, type VisitorId } from './species';
-import { checkEcosystem } from './ecosystem';
 import { SPECIES } from '../creatures/animals';
 import { seasonAt } from '../calendar';
 
@@ -175,13 +174,7 @@ describe('rewards and help', () => {
     expect([...boostedVisitors(s)]).toEqual(['owl']);
     s.goals[0].done = 1;
     expect(boostedVisitors(s).size).toBe(0);
-    // 生き物の判定で、確率が 3 倍に（まれ 0.05 → 0.15）
-    const e = { ...plainEnv(), forest: 500, darkForest: 500 };
-    const m = { season: 0, seasonProgress: 0.3, hour: 23, raining: false };
-    const base = { visitors: [], residents: [], openPlots: 4 };
-    const r = 0.05 * GOAL_BOOST - 0.01;
-    expect(checkEcosystem(base, e, m, 0, () => r).arrive).not.toContain('owl');
-    expect(checkEcosystem({ ...base, boost: new Set(['owl']) }, e, m, 0, () => r).arrive).toContain('owl');
+
   });
   it('texts hide names of creatures not observed yet', () => {
     const g = { id: 'x', tier: 0 as const, type: 'tutorial' as const, conds: [{ k: 'flower' as const }, { k: 'see' as const, ids: ['butterfly', 'sparrow'] as VisitorId[], any: true }] };

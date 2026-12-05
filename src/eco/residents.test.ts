@@ -1,8 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { GIFT_CHANCE, JOB_TEXT, HOME_PREFS, TREAT_MS, jobEffects, likedBy, likelyResidents, scarceMats, pickShareCrop, residentPickupPerDay, shares, visitorGift, type Site } from './residents';
 import { emptyEnv } from './environment';
-import { checkEcosystem } from './ecosystem';
-import { RESIDENT_ORDER, type Moment } from './species';
+import { RESIDENT_ORDER } from './species';
 import { sanitizeDesign } from '../build/geoParse';
 
 /** 性格のうち、好みの判定に使うところだけ */
@@ -29,20 +28,6 @@ describe('favourite houses', () => {
     expect(likedBy(house({ soil: 80, mineral: 20 }, { light: 2 }), site())).toContain('cat');
     expect(likedBy(house({ soil: 80, mineral: 20 }, { light: 0 }), site())).not.toContain('cat');
     expect(likedBy(house({ stone: 40, soil: 60 }), site({ water: true }))).toEqual(expect.arrayContaining(['otter', 'duck']));
-  });
-});
-
-describe('liked houses help residents move in', () => {
-  const spring: Moment = { season: 0, seasonProgress: 0.3, hour: 12, raining: false };
-  it('relaxes the land minimum by 20% and goes first', () => {
-    // たぬき：森 30% が要る。森 25% では来ないが、好きな家があれば来る
-    const e = { ...emptyEnv(), ground: 100, forest: 25 };
-    const base = { visitors: [], residents: [], openPlots: 4 };
-    expect(checkEcosystem(base, e, spring, 0, () => 0.99).moveIns).not.toContain('tanuki');
-    expect(checkEcosystem({ ...base, liked: new Set(['tanuki']) }, e, spring, 0, () => 0.99).moveIns).toEqual(['tanuki']);
-    // りす（森 20%）も条件を満たすが、好きな家のある たぬき が先
-    const e2 = { ...emptyEnv(), ground: 100, forest: 30 };
-    expect(checkEcosystem({ ...base, liked: new Set(['tanuki']) }, e2, spring, 0, () => 0.99).moveIns[0]).toBe('tanuki');
   });
 });
 

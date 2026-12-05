@@ -5,7 +5,7 @@ import './style.css';
 import * as THREE from 'three/webgpu';
 import { createScene } from './scene';
 import { TerrainView } from './view/terrainView';
-import { ALL_PLOTS, FRAME, PLOT, PLOTS_PER_SIDE, START_PLOT, boundsOf, isOpen, openable, plotRect } from '../world/plots';
+import { ALL_PLOTS, FRAME, PLOT, START_PLOT, boundsOf, plotRect } from '../world/plots';
 import type { WorldData } from '../world/terrain';
 import type { BuildRequest, BuildResult } from './terrain/worker';
 import { History, newGarden, type GardenState, type PlacedBuilding } from './state';
@@ -14,7 +14,7 @@ import { cubiriumFileName, mergeShelf, parseCubirium, toCubirium } from './cubir
 import { U } from '../render/materials';
 import { advance } from './clock';
 import { applyLook } from './look';
-import { Shelf, hint } from './ui/shelf';
+import { Shelf } from './ui/shelf';
 import { ClockDial } from './ui/clockDial';
 import { ControlsGuide } from './ui/controlsGuide';
 import { Effects } from '../render/effects';
@@ -36,7 +36,7 @@ import { ConfirmPlace } from './ui/confirmPlace';
 import { buildingColsOf, buildingFit, buildingFlats, buildingPlaceable, buildingTool, placeBuilding, placeReason } from './placeBuildings';
 import { blockTool, levelTool, waterTool } from './level';
 import type { Flat } from './terrain/shapes';
-import { AiPanel, thumbFor } from './ui/aiPanel';
+import { AiPanel } from './ui/aiPanel';
 import { LifeManager } from './life/manager';
 import { Fireflies } from '../creatures/fireflies';
 import { SKY } from '../render/sky';
@@ -162,7 +162,6 @@ async function start() {
   };
   const changed = () => {
     const g = history.current;
-    const w = world;
     for (const e of gardenFx(fxPrev, g, fxDeps())) effects.play(e);
     fxPrev = g;
     // 地形が変わらない変更は、すぐ見た目に反映する（変わる時は作り直しの返事で）

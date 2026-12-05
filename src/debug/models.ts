@@ -14,7 +14,7 @@ import { GRASS_VARIANTS, PEBBLE_VARIANTS, REED_VARIANTS, buildGrassTuft, buildPe
 import { PATHS, buildPathTile } from '../game/paths';
 import { buildTreeModel, buildFlowerModel } from '../world/details';
 import { buildMesh, transformMesh } from '../world/mesher';
-import { toGeometry } from '../game/controller';
+import { toGeometry } from '../kai/view/terrainView';
 import { FLOWER_VARIANTS, TREE_VARIANTS } from '../world/terrain';
 import * as B from '../world/blocks';
 import { buildBuildingMesh } from '../build/geoMesh';

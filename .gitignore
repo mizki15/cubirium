@@ -2,7 +2,6 @@ node_modules
 dist
 .env.local
 *.local
-dist-portfolio
 
 # 広報の撮影素材（画像・動画は大きいので git に入れない）
 docs/広報/素材/
@@ -10,9 +9,6 @@ docs/広報/素材/
 # デスクトップ版（Electron）の出力。配る exe は GitHub の Releases に置く
 dist-electron
 release
-
-# 箱庭・改のビルドの出力（vite.kai.config.ts）
-dist-kai
 
 # Cubirium だけのサイトのビルドの出力（npm run build:cubirium）
 dist-cubirium

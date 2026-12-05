@@ -8,7 +8,7 @@ import { CUES, audioOut, loadSounds, normGain, soundBuffer, voiceFor } from '../
 import { TIER_GAIN, tierOf } from '../audio/sfx';
 import { sfxName } from '../audio/names';
 
-const BASE = import.meta.env.BASE_URL;
+const BASE = `${import.meta.env.BASE_URL}src/debug/`;
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const LOOPS = ['amb-wind', 'amb-stream', 'amb-rain', 'amb-leaves', 'amb-birds', 'amb-dawn', 'amb-night', 'amb-frogs'];
 const LOOP_NAMES: Record<string, string> = { 'amb-wind': '風', 'amb-stream': 'せせらぎ', 'amb-rain': '雨', 'amb-leaves': '葉ずれ', 'amb-birds': '昼の鳥', 'amb-dawn': '朝の鳥', 'amb-night': '夜の虫', 'amb-frogs': 'カエル' };

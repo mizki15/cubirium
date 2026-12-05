@@ -1,5 +1,5 @@
 /**
- * 効果音のつなぎこみ（v0.21.1）：public/sfx の録音（lumina-sfx のカタログから書き出した物）と、
+ * 効果音のつなぎこみ（v0.21.1）：src/debug/sfx の録音（lumina-sfx のカタログから書き出した物）と、
  * tones.ts の楽器の音を、docs/エフェクト一覧.md の ID ごとに sfx（sfx.ts）へ登録する。
  *
  * - 音の出口（AudioContext）は 1 つを環境音と分け合う（audioOut()）。ブラウザの決まりで、最初にクリックなどがあるまで鳴らない
@@ -34,7 +34,7 @@ const PEAK: Record<string, number> = {
 export const normGain = (f: string) => Math.min(4, 10 ** ((-10 - (PEAK[f] ?? -10)) / 20));
 
 /** 
- * 1 つの ID の音：f 録音（public/sfx/<f>.ogg）、max 長さの上限（秒。そこで消えていく）、g 大きさ、
+ * 1 つの ID の音：f 録音（src/debug/sfx/<f>.ogg）、max 長さの上限（秒。そこで消えていく）、g 大きさ、
  * rate 速さ（音の高さも変わる）、lp こもらせる（Hz）、tones 楽器の音（録音と重ねる）、vary 鳴らすたびに変える
  */
 export interface Cue { f?: string; max?: number; g?: number; rate?: number; lp?: number; tones?: Tone[]; vary?: boolean }

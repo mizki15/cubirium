@@ -1,19 +1,19 @@
 {
-  "name": "hakoniwa",
+  "name": "cubirium",
   "private": true,
   "version": "0.0.1",
   "type": "module",
   "main": "electron/main.cjs",
   "scripts": {
     "dev": "vite",
-    "build": "tsc --noEmit && vite build",
+    "build": "npm run build:cubirium",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "dev:lan": "vite --mode lan",
     "electron:dev": "node electron/dev.mjs",
-    "build:cubirium": "tsc --noEmit && vite build -c vite.kai.config.ts --mode site",
-    "preview:cubirium": "vite preview -c vite.kai.config.ts --mode site --outDir dist-cubirium --port 5178",
+    "build:cubirium": "tsc --noEmit && vite build --mode site",
+    "preview:cubirium": "vite preview --mode site",
     "deploy:cubirium": "npm run build:cubirium && npx wrangler deploy -c wrangler.cubirium.jsonc",
     "electron:build": "tsc --noEmit && vite build --mode electron && electron-builder --win portable"
   },

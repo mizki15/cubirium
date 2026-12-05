@@ -1,6 +1,6 @@
 /**
  * 効果音の呼び出し口（v0.21.0）：docs/エフェクト一覧.md の ID（A01・B05a など）で鳴らす。
- * 音そのものは audio/bank.ts（lumina-sfx の録音 public/sfx と、tones.ts の楽器の音）が register で ID につなぐ。
+ * 音そのものは audio/bank.ts（lumina-sfx の録音 src/debug/sfx と、tones.ts の楽器の音）が register で ID につなぐ。
  * つないでいない ID は何もしない（見た目だけ）。
  *
  * 鳴らし方の決まり（docs 1.2）：箱庭の中の音は位置から（左右・遠いほど小さく。60 マスより遠いと鳴らさない）、

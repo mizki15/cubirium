@@ -130,20 +130,3 @@ export function panelFade(facing: number): number {
   const t = Math.min(1, Math.max(0, (facing + 0.1) / 0.1));
   return 1 - t * t * (3 - 2 * t);
 }
-
-/** 箱の形をつなげて 1 つにする（位置と法線だけ） */
-function mergeBoxes(parts: THREE.BufferGeometry[]): THREE.BufferGeometry {
-  const pos: number[] = [], nor: number[] = [], idx: number[] = [];
-  for (const g of parts) {
-    const base = pos.length / 3;
-    pos.push(...(g.getAttribute('position').array as Float32Array));
-    nor.push(...(g.getAttribute('normal').array as Float32Array));
-    for (const i of g.getIndex()!.array as Uint16Array) idx.push(base + i);
-    g.dispose();
-  }
-  const out = new THREE.BufferGeometry();
-  out.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  out.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
-  out.setIndex(idx);
-  return out;
-}
