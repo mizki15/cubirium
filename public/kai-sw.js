@@ -4,12 +4,12 @@
  * Cubirium だけのサイトでは、サイト全体を受け持つ
  *
  * - /assets/（ビルドで名前に番号が付くプログラム・CSS）：一度取ったらキャッシュから出す（中身が変われば名前も変わる）
- * - /textures/・/hdri/・/models/*.glb（画像と模型）：一度取ったらキャッシュから出す（取り直さない）
+ * - /textures/・/hdri/・/fx/・/models/*.glb（画像と模型）：一度取ったらキャッシュから出す（取り直さない）
  * - ページ（/kai.html。Cubirium だけのサイトでは / と /index.html）と模型の一覧（/models/models.json）：まずネットから（更新や、届いた模型がすぐ読まれるように）。
  *   つながらない時はキャッシュから
  * 画像や模型を同じ名前のまま差し替えた時と、決まりを変えた時は、CACHE の番号を上げる（古いキャッシュは消える）
  */
-const CACHE = 'kai-static-v2';
+const CACHE = 'kai-static-v3';
 
 self.addEventListener('install', () => self.skipWaiting());
 
@@ -49,5 +49,5 @@ self.addEventListener('fetch', (e) => {
   if (url.origin !== self.location.origin) return;
   const p = url.pathname;
   if (p === '/kai.html' || p === '/kai' || p === '/' || p === '/index.html' || p === '/models/models.json') e.respondWith(networkFirst(req));
-  else if (p.startsWith('/assets/') || /^\/(textures|hdri|models)\//.test(p)) e.respondWith(cacheFirst(req));
+  else if (p.startsWith('/assets/') || /^\/(textures|hdri|models|fx)\//.test(p)) e.respondWith(cacheFirst(req));
 });

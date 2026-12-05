@@ -3,7 +3,7 @@ import { float, instancedDynamicBufferAttribute, texture, uv, vec2 } from 'three
 
 /**
  * パーティクル（v0.21.0。docs/エフェクト一覧.md の VFX）：全部の粒を 1 つの Sprite（インスタンス描画）で描く。
- * 絵は 1 枚のアトラス（public/fx/atlas.png。8 × 8 マス、1 マス 256 px）。読めるまでは、canvas で描いた仮の絵を使う。
+ * 絵は 1 枚のアトラス（public/fx/atlas.webp。8 × 8 マス、1 マス 256 px）。読めるまでは、canvas で描いた仮の絵を使う。
  * 粒の動き（重さ・空気の抵抗・回転・大きさの変化・消え方）は CPU で進め、位置・色・絵・大きさを毎フレーム GPU へ送る
  */
 

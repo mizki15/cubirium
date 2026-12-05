@@ -144,7 +144,7 @@ async function start() {
   // 変更から 1 秒まとめて保存する
   let saveTimer = 0;
   // 建てた・片付けた・伐採した時などの粒（今の版のエフェクト。docs/エフェクト一覧.md）
-  const effects = new Effects(`${import.meta.env.BASE_URL}fx/atlas.png`);
+  const effects = new Effects(`${import.meta.env.BASE_URL}fx/atlas.webp`);
   effects.fx.half = FRAME / 2;
   s.scene.add(effects.fx.object);
   {
