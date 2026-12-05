@@ -5,7 +5,7 @@
  */
 import * as THREE from 'three/webgpu';
 import { loadModel } from './models';
-import { DEFAULT_BULB, lampFlicker, lampPose, lampWanted, type Bulb, type LampMode, type LampPose } from '../lamp';
+import { DEFAULT_BULB, lampConeAngle, lampFlicker, lampPose, lampWanted, type Bulb, type LampMode, type LampPose } from '../lamp';
 import type { CaseBox } from './glassCase';
 
 export const LAMP_MODEL_URL = 'models/desk_lamp.glb';
@@ -22,6 +22,8 @@ export class DeskLamp {
   private model = new THREE.Group();
   private bulbMats: THREE.MeshStandardMaterial[] = [];
   private bulb: Bulb = DEFAULT_BULB;
+  private shade: { pivot: THREE.Object3D; bulb: THREE.Object3D; axis: THREE.Vector3 } | null = null;
+  private point = new THREE.Vector3();
   private box: CaseBox | null = null;
   private on = false;
   private onT = 0;
@@ -54,18 +56,21 @@ export class DeskLamp {
   private async load() {
     // 模型の一覧（models.json）に載っていれば読む。まだ無い時は仮の形のまま
     const root = await loadModel(LAMP_MODEL_URL.replace('models/', ''));
-    if (root) this.use(root);
+    if (root?.getObjectByName('shadePivot')?.getObjectByName('bulb')) this.use(root);
   }
 
-  /** 模型を差し替える（電球の位置と、光る材質 bulb を読む） */
+  /** 模型を差し替え、笠の回転軸と電球の位置を模型の座標で読む。 */
   private use(root: THREE.Object3D) {
     this.model.clear();
     this.model.add(root);
-    root.updateMatrixWorld(true);
-    const b = root.getObjectByName('bulb');
-    if (b) {
-      const p = b.getWorldPosition(new THREE.Vector3());
-      this.bulb = { up: p.y, forward: p.z };
+    const pivot = root.getObjectByName('shadePivot');
+    const bulb = pivot?.getObjectByName('bulb');
+    if (pivot && bulb) {
+      const origin = bulb.getWorldPosition(this.point);
+      const axis = pivot.worldToLocal(origin.clone()).normalize();
+      const local = this.model.worldToLocal(origin);
+      this.bulb = { up: local.y, forward: local.z };
+      this.shade = { pivot, bulb, axis };
     }
     this.bulbMats = [];
     root.traverse((o) => {
@@ -103,10 +108,20 @@ export class DeskLamp {
     if (!box) return;
     const p = lampPose(box, this.bulb, this.at ?? undefined);
     this.home = lampPose(box, this.bulb).base;
-    this.pose = p;
     this.model.position.set(p.base.x, p.base.y, p.base.z);
     this.model.rotation.set(0, p.yaw, 0);
     this.model.scale.setScalar(p.scale);
+    const shade = this.shade;
+    if (shade?.pivot.parent) {
+      // 開口部の軸を照らす先に合わせ、その姿勢での電球の中心から光を出す。
+      const target = this.group.localToWorld(this.point.set(p.target.x, p.target.y, p.target.z));
+      const direction = shade.pivot.parent.worldToLocal(target).sub(shade.pivot.position).normalize();
+      shade.pivot.quaternion.setFromUnitVectors(shade.axis, direction);
+      const bulb = this.group.worldToLocal(shade.bulb.getWorldPosition(this.point));
+      p.head = { x: bulb.x, y: bulb.y, z: bulb.z };
+      p.angle = lampConeAngle(box, p.head, p.target);
+    }
+    this.pose = p;
     this.light.position.set(p.head.x, p.head.y, p.head.z);
     this.light.target.position.set(p.target.x, p.target.y, p.target.z);
     this.light.angle = p.angle;
@@ -151,25 +166,28 @@ function placeholder(): THREE.Object3D {
   const metal = new THREE.MeshStandardMaterial({ color: 0x2f4a3c, metalness: 0.6, roughness: 0.35 });
   const brass = new THREE.MeshStandardMaterial({ color: 0xc89a4a, metalness: 1, roughness: 0.3 });
   const bulb = new THREE.MeshStandardMaterial({ color: 0xfff2dc, emissive: LAMP_COLOR, emissiveIntensity: 0.15, name: 'bulb' });
-  const add = (geo: THREE.BufferGeometry, mat: THREE.Material, f: (m: THREE.Mesh) => void) => { const m = new THREE.Mesh(geo, mat); f(m); g.add(m); };
+  const add = (geo: THREE.BufferGeometry, mat: THREE.Material, f: (m: THREE.Mesh) => void, parent: THREE.Object3D = g) => { const m = new THREE.Mesh(geo, mat); f(m); parent.add(m); };
   add(new THREE.CylinderGeometry(0.075, 0.085, 0.02, 32), brass, (m) => m.position.set(0, 0.01, 0));
   // 腕：台から斜め後ろへ上がり、前へ折れる
   const arm = (a: THREE.Vector3, b: THREE.Vector3) => add(new THREE.CylinderGeometry(0.006, 0.006, a.distanceTo(b), 12), brass, (m) => {
     m.position.copy(a).add(b).multiplyScalar(0.5);
     m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), b.clone().sub(a).normalize());
   });
-  const elbow = new THREE.Vector3(0, 0.34, -0.04), head = new THREE.Vector3(0, 0.45, DEFAULT_BULB.forward - 0.04);
+  const elbow = new THREE.Vector3(0, 0.34, -0.04);
+  const shade = new THREE.Group();
+  shade.name = 'shadePivot';
+  shade.position.set(0, DEFAULT_BULB.up + 0.065, DEFAULT_BULB.forward);
+  g.add(shade);
   arm(new THREE.Vector3(0, 0.02, 0), elbow);
-  arm(elbow, head);
+  arm(elbow, shade.position);
   // 笠：下を向いた円すい。電球は笠の口の少し内側
-  add(new THREE.ConeGeometry(0.075, 0.11, 32, 1, true), metal, (m) => {
-    m.position.set(0, DEFAULT_BULB.up + 0.04, DEFAULT_BULB.forward);
-    m.material = metal.clone(); (m.material as THREE.Material).side = THREE.DoubleSide;
-  });
-  add(new THREE.SphereGeometry(0.022, 16, 12), bulb, (m) => m.position.set(0, DEFAULT_BULB.up + 0.015, DEFAULT_BULB.forward));
+  const shadeMaterial = metal.clone();
+  shadeMaterial.side = THREE.DoubleSide;
+  add(new THREE.ConeGeometry(0.075, 0.11, 32, 1, true), shadeMaterial, (m) => { m.position.y = -0.055; }, shade);
+  add(new THREE.SphereGeometry(0.022, 16, 12), bulb, (m) => { m.position.y = -0.065; }, shade);
   const b = new THREE.Object3D();
   b.name = 'bulb';
-  b.position.set(0, DEFAULT_BULB.up, DEFAULT_BULB.forward);
-  g.add(b);
+  b.position.y = -0.065;
+  shade.add(b);
   return g;
 }

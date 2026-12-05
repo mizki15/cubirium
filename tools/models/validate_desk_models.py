@@ -9,7 +9,7 @@ from struct import calcsize, iter_unpack, unpack_from
 sys.dont_write_bytecode = True
 
 from desk_glb import OUTPUT, add, cross, dot, length, linear_rgb, mul, sub
-from desk_lamp import BULB_CENTER, SHADE_AXIS, SHADE_TOP
+from desk_lamp import BULB_CENTER, BULB_DEPTH, SHADE_AXIS, SHADE_TOP
 
 
 # Radius limit in meters and exact material slots, including differently tinted slots.
@@ -82,14 +82,17 @@ def read_accessors(doc, binary):
     return result
 
 
-def validate_meshes(doc, accessors):
+def validate_meshes(doc, accessors, offsets):
     names = [material["name"] for material in doc["materials"]]
     positions_by_material = {}
     triangles = 0
+    used_materials = set()
     for mesh_id, mesh in enumerate(doc["meshes"]):
         primitive, = mesh["primitives"]
-        require(primitive.get("mode", 4) == 4 and primitive["material"] == mesh_id,
+        material = primitive["material"]
+        require(primitive.get("mode", 4) == 4 and 0 <= material < len(names),
                 "mesh must use triangles and one material slot")
+        used_materials.add(material)
         require(set(primitive["attributes"]) == {"POSITION", "NORMAL"}, "unexpected geometry attributes")
         p, n, i = (primitive["attributes"]["POSITION"], primitive["attributes"]["NORMAL"],
                    primitive["indices"])
@@ -107,14 +110,15 @@ def validate_meshes(doc, accessors):
             require(length(face) > 1e-14, "degenerate triangle")
             require(dot(face, add(normals[a], add(normals[b], normals[c]))) > 0,
                     "triangle winding disagrees with vertex normals")
-        positions_by_material.setdefault(names[mesh_id], []).extend(positions)
+        if mesh_id in offsets:
+            positions = [add(p, offsets[mesh_id]) for p in positions]
+        positions_by_material.setdefault(names[material], []).extend(positions)
         triangles += len(indices) // 3
-    require(len(doc["meshes"]) == len(names), "materials must all be used")
+    require(used_materials == set(range(len(names))), "materials must all be used")
     return positions_by_material, triangles
 
 
-def validate_lamp(positions, materials, marker):
-    require(marker == {"name": "bulb", "translation": list(BULB_CENTER)}, "invalid bulb marker")
+def validate_lamp(positions, materials):
     pbr = {m["name"]: m["pbrMetallicRoughness"] for m in materials}
     require(pbr["brass"]["metallicFactor"] == 1 and .25 <= pbr["brass"]["roughnessFactor"] <= .4,
             "invalid brass factors")
@@ -153,6 +157,24 @@ def validate_lamp(positions, materials, marker):
     require(max(p[1] for p in rim) < min(p[1] for p in positions["bulb"]), "rim does not cover the bulb")
 
 
+def lamp_offsets(doc):
+    nodes = doc["nodes"]
+    mesh_count = len(doc["meshes"])
+    require(len(nodes) == mesh_count + 2, "expected a shade pivot and a bulb marker")
+    bulb, pivot = nodes[mesh_count:]
+    require(bulb == {"name": "bulb", "translation": list(mul(SHADE_AXIS, BULB_DEPTH))}, "invalid bulb marker")
+    require(pivot["name"] == "shadePivot" and pivot["translation"] == list(SHADE_TOP), "invalid shade pivot")
+    children = pivot["children"]
+    roots = doc["scenes"][0]["nodes"]
+    require(mesh_count in children and mesh_count + 1 in roots, "bulb and pivot must be in the scene hierarchy")
+    require(sorted(roots + children) == list(range(len(nodes))), "unexpected shade children")
+    meshes = [nodes[i]["mesh"] for i in children if i != mesh_count]
+    materials = [doc["meshes"][i]["primitives"][0]["material"] for i in meshes]
+    require(Counter(doc["materials"][i]["name"] for i in materials) == Counter(LAMP_MATERIALS.split()),
+            "shade, liner, socket and bulb must rotate together")
+    return {mesh: SHADE_TOP for mesh in meshes}
+
+
 def validate_file(name, max_radius, expected_materials):
     path = OUTPUT / f"desk_{name}.glb"
     data = path.read_bytes()
@@ -176,12 +198,14 @@ def validate_file(name, max_radius, expected_materials):
         require(len(colors) == names.count(tinted), "missing distinct cover or pencil colors")
 
     nodes, meshes = doc["nodes"], doc["meshes"]
-    require(doc["scenes"] == [{"nodes": list(range(len(nodes)))}] and doc["scene"] == 0,
-            "invalid default scene")
+    require(doc["scene"] == 0 and len(doc["scenes"]) == 1, "invalid default scene")
+    if name != "lamp":
+        require(doc["scenes"] == [{"nodes": list(range(len(nodes)))}], "unexpected clutter scene hierarchy")
     for i, node in enumerate(nodes[:len(meshes)]):
         require(set(node) == {"mesh", "name"} and node["mesh"] == i and node["name"] != "bulb",
                 "geometry must be baked into the mesh, with distinct bulb and mesh names")
-    by_material, triangles = validate_meshes(doc, read_accessors(doc, binary))
+    offsets = lamp_offsets(doc) if name == "lamp" else {}
+    by_material, triangles = validate_meshes(doc, read_accessors(doc, binary), offsets)
     positions = [p for part in by_material.values() for p in part]
     low, high = [tuple(bound(c) for c in zip(*positions)) for bound in (min, max)]
     radius = max(hypot(x, z) for x, _, z in positions)
@@ -194,11 +218,10 @@ def validate_file(name, max_radius, expected_materials):
             coordinates = [p[axis] for p in contact]
             require(abs(min(coordinates) + max(coordinates)) < EPSILON, "off-center base")
     if name == "lamp":
-        require(len(nodes) == len(meshes) + 1, "expected one bulb marker")
         require(triangles <= 4_000 and len(data) <= 300_000, "lamp budget exceeded")
         require(isclose(high[1], .45, abs_tol=.01) and isclose(high[0] - low[0], .17, abs_tol=.001),
                 "wrong lamp height or base diameter")
-        validate_lamp(by_material, doc["materials"], nodes[-1])
+        validate_lamp(by_material, doc["materials"])
     else:
         require(len(nodes) == len(meshes), "unexpected empty model nodes")
         require(radius <= max_radius + EPSILON, "footprint radius exceeded")
