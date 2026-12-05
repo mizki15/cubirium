@@ -157,6 +157,7 @@ class Model:
         self.name = name
         self.parts = {}
         self.markers = []
+        self.children = []
 
     def surface(self, material, vertices, faces, transform=None):
         """Add oriented convex faces. A material sequence assigns one per face."""
@@ -250,16 +251,32 @@ class Model:
             doc["accessors"].append(info)
             return len(doc["accessors"]) - 1
 
-        for index, (mat, (positions, normals, indices)) in enumerate(self.parts.items()):
-            p = accessor(b"".join(pack("<3f", *v) for v in positions), "VEC3", "<3f", 5126, 34962, True)
-            n = accessor(b"".join(pack("<3f", *v) for v in normals), "VEC3", "<3f", 5126, 34962)
-            i = accessor(pack(f"<{len(indices)}H", *indices), "SCALAR", "<H", 5123, 34963)
-            doc["materials"].append(mat.gltf())
-            doc["meshes"].append({"primitives": [{"attributes": {"POSITION": p, "NORMAL": n},
-                                                   "indices": i, "material": index}]})
-            doc["nodes"].append({"name": f"{self.name}_{mat.name}_{index}", "mesh": index})
-        doc["nodes"].extend({"name": name, "translation": list(p)} for name, p in self.markers)
-        doc["scenes"][0]["nodes"] = list(range(len(doc["nodes"])))
+        material_ids = {}
+
+        def node(data):
+            doc["nodes"].append(data)
+            return len(doc["nodes"]) - 1
+
+        def write_parts(model):
+            nodes = []
+            for mat, (positions, normals, indices) in model.parts.items():
+                if mat not in material_ids:
+                    material_ids[mat] = len(doc["materials"])
+                    doc["materials"].append(mat.gltf())
+                p = accessor(b"".join(pack("<3f", *v) for v in positions), "VEC3", "<3f", 5126, 34962, True)
+                n = accessor(b"".join(pack("<3f", *v) for v in normals), "VEC3", "<3f", 5126, 34962)
+                i = accessor(pack(f"<{len(indices)}H", *indices), "SCALAR", "<H", 5123, 34963)
+                index = len(doc["meshes"])
+                doc["meshes"].append({"primitives": [{"attributes": {"POSITION": p, "NORMAL": n},
+                                                       "indices": i, "material": material_ids[mat]}]})
+                nodes.append(node({"name": f"{model.name}_{mat.name}_{index}", "mesh": index}))
+            nodes.extend(node({"name": name, "translation": list(p)}) for name, p in model.markers)
+            for child, translation in model.children:
+                nodes.append(node({"name": child.name, "translation": list(translation),
+                                   "children": write_parts(child)}))
+            return nodes
+
+        doc["scenes"][0]["nodes"] = write_parts(self)
         doc["buffers"].append({"byteLength": len(binary)})
         encoded = json.dumps(doc, separators=(",", ":"), allow_nan=False).encode("utf-8")
         encoded += b" " * (-len(encoded) % 4)

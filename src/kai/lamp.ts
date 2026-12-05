@@ -94,13 +94,18 @@ export function lampPose(b: CaseBox, bulb: Bulb = DEFAULT_BULB, at?: { x: number
     y: deskY + bulb.up * scale,
     z: base.z + Math.cos(yaw) * bulb.forward * scale,
   };
+  return { base, yaw, scale, head, target, angle: lampConeAngle(b, head, target) };
+}
+
+/** 光がケースの床の四隅まで届く角度。笠を傾けて電球が動いた時も使う。 */
+export function lampConeAngle(b: CaseBox, head: V, target: V): number {
   const dir = unit(sub(target, head));
   let angle = 0;
   for (const x of [b.x0, b.x1]) for (const z of [b.z0, b.z1]) {
     const c = unit(sub({ x, y: 0, z }, head));
     angle = Math.max(angle, Math.acos(Math.min(1, dir.x * c.x + dir.y * c.y + dir.z * c.z)));
   }
-  return { base, yaw, scale, head, target, angle: Math.min(1.45, angle + 0.08) };
+  return Math.min(1.45, angle + 0.08);
 }
 
 const sub = (a: V, b: V): V => ({ x: a.x - b.x, y: a.y - b.y, z: a.z - b.z });

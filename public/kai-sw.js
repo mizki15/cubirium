@@ -9,7 +9,7 @@
  *   つながらない時はキャッシュから
  * 画像や模型を同じ名前のまま差し替えた時と、決まりを変えた時は、CACHE の番号を上げる（古いキャッシュは消える）
  */
-const CACHE = 'kai-static-v3';
+const CACHE = 'kai-static-v4';
 
 self.addEventListener('install', () => self.skipWaiting());
 

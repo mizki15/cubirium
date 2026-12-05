@@ -61,25 +61,9 @@ def lamp():
                 (half - .0002, .0065), (half + .0010, .0065), (half + .0024, .0048),
             ], 12, center=center, axis=axis, reference=Y, end=True)
 
-    tail = add(SHADE_TOP, mul(SHADE_AXIS, -.003))
-    connector = sub(tail, head)
+    connector = sub(SHADE_TOP, head)
     model.revolve(BRASS, [(.006, .0052), (.010, .0064), (length(connector), .0064)],
-                  16, center=head, axis=unit(connector))
-    model.revolve(BRASS, [(-.006, .0105), (-.0045, .0147),
-                          (-.001, .0161), (.0035, .0161), (.005, .0143)],
-                  20, center=SHADE_TOP, axis=SHADE_AXIS, start=True)
-
-    # The rim turns back into a separate, cream-colored reflector shell.
-    sides = 20
-    materials = [PAINT] * (sides * 9) + [LINING] * (sides * (len(SHADE_PROFILE) - 10))
-    model.revolve(materials, SHADE_PROFILE, sides, center=SHADE_TOP, axis=SHADE_AXIS)
-    model.revolve(BRASS, [(.007, .0147), (.012, .0146), (.014, .0121),
-                          (.026, .0121), (.028, .0103), (.028, 0)],
-                  16, center=SHADE_TOP, axis=SHADE_AXIS)
-    model.revolve(BULB, [
-        (-.022, .0093), (-.016, .0115), (-.011, .0167), (-.0055, .0203),
-        (0, .0213), (.0065, .0202), (.0130, .0168), (.0185, .0107), (.0215, 0),
-    ], 20, center=BULB_CENTER, axis=SHADE_AXIS)
+                  16, center=head, axis=unit(connector), end=True)
 
     # A small switch on the base faces the front of the desk.
     switch = (.041, .0247, .047)
@@ -88,7 +72,25 @@ def lamp():
     model.revolve(BRASS, [(0, .0030), (.0072, .0019), (.0085, .0014)], 12,
                   center=add(switch, (0, .002, 0)), axis=(0, .94, .342), end=True)
 
-    model.markers.append(("bulb", BULB_CENTER))
+    # The shade and bulb rotate together about the fixed end of the connector.
+    shade = Model("shadePivot")
+    shade.revolve(BRASS, [(-.006, .0105), (-.0045, .0147),
+                          (-.001, .0161), (.0035, .0161), (.005, .0143)],
+                  20, axis=SHADE_AXIS, start=True)
+    # The rim turns back into a separate, cream-colored reflector shell.
+    sides = 20
+    materials = [PAINT] * (sides * 9) + [LINING] * (sides * (len(SHADE_PROFILE) - 10))
+    shade.revolve(materials, SHADE_PROFILE, sides, axis=SHADE_AXIS)
+    shade.revolve(BRASS, [(.007, .0147), (.012, .0146), (.014, .0121),
+                          (.026, .0121), (.028, .0103), (.028, 0)],
+                  16, axis=SHADE_AXIS)
+    bulb = mul(SHADE_AXIS, BULB_DEPTH)
+    shade.revolve(BULB, [
+        (-.022, .0093), (-.016, .0115), (-.011, .0167), (-.0055, .0203),
+        (0, .0213), (.0065, .0202), (.0130, .0168), (.0185, .0107), (.0215, 0),
+    ], 20, center=bulb, axis=SHADE_AXIS)
+    shade.markers.append(("bulb", bulb))
+    model.children.append((shade, SHADE_TOP))
     return model
 
 
