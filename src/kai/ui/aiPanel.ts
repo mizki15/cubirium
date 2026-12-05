@@ -4,7 +4,7 @@
  * API キーがあればアプリの中で 3 案を作って選ぶ。無ければ今の版と同じコピペの流れ
  */
 import { buildFixPrompt } from '../../build/aiPrompt';
-import { kaiPrompt } from '../ai/prompt';
+import { SKILL_NAME, kaiPrompt, skillPrompt } from '../ai/prompt';
 import { siteFit, type Site } from '../site';
 import { KAI_LIMITS } from '../buildShape';
 import { buildBuildingMesh } from '../../build/geoMesh';
@@ -18,6 +18,8 @@ import { icon } from './icon';
 
 /** 頼む文をコピーした時の言葉 */
 export const COPIED_MESSAGE = 'ChatGPT・Claude・Geminiにそのまま送り、返答を②に貼り付けてください。';
+/** 短い文（スキル向け）をコピーした時の言葉 */
+export const COPIED_SKILL_MESSAGE = `スキル「${SKILL_NAME}」を入れた AI にそのまま送り、返答を②に貼り付けてください。`;
 
 /** 言葉の欄で Enter（Shift なし・変換中でない）を押したか。押したら送る・コピーする */
 export const isSubmitEnter = (e: Pick<KeyboardEvent, 'key' | 'shiftKey' | 'isComposing'>) => e.key === 'Enter' && !e.shiftKey && !e.isComposing;
@@ -25,6 +27,8 @@ export const isSubmitEnter = (e: Pick<KeyboardEvent, 'key' | 'shiftKey' | 'isCom
 export const KEY_STORAGE = 'kai:apiKey';
 /** 最後に選んだ場所（窓を閉じても・読み直しても、AI の返事をそこに置けるように） */
 export const SITE_STORAGE = 'kai:lastSite';
+/** 頼む文を短い文（スキルを入れた AI 向け）にするか。'1' で短い文 */
+export const SKILL_STORAGE = 'kai:skillPrompt';
 
 /**
  * 建物の見本の絵：正面（-Z の側。扉やポーチのある側）の斜め上から見下ろす。
@@ -85,7 +89,7 @@ export class AiPanel {
     this.copied = false;
     if (!this.key && navigator.clipboard) {
       this.copied = true;
-      void navigator.clipboard.writeText(kaiPrompt(idea, text)).catch(() => { this.copied = false; this.render(); });
+      void navigator.clipboard.writeText(this.promptFor(idea, text)).catch(() => { this.copied = false; this.render(); });
     }
     this.root.hidden = false;
     this.render();
@@ -95,6 +99,11 @@ export class AiPanel {
   close() { this.root.hidden = true; }
 
   private get key() { return this.store.getItem(KEY_STORAGE) ?? ''; }
+  /** 頼む文を短い文（スキルを入れた AI 向け）にするか */
+  private get useSkill() { return this.store.getItem(SKILL_STORAGE) === '1'; }
+  /** コピーする頼む文（ふつうは仕様と見本の入った文、スキル向けは作ってほしいものと場所だけ） */
+  private promptFor(idea: string, site?: string) { return this.useSkill ? skillPrompt(idea, site) : kaiPrompt(idea, site); }
+  private get copiedMessage() { return this.useSkill ? COPIED_SKILL_MESSAGE : COPIED_MESSAGE; }
 
   private render() {
     const claude = import('../ai/claude').catch(() => null);
@@ -224,17 +233,24 @@ export class AiPanel {
     const copy = el('button', {}, icon('key-copy'), '① AI に頼む文をコピー');
     const wrap = el('div', { className: 'copyRow' }, copy);
     const paste = el('textarea', { rows: 4, placeholder: '② AI の返事をここに貼る', value: this.pasteDraft });
-    const status = el('p', { className: 'hint' }, this.site && this.copied ? COPIED_MESSAGE : '');
+    const status = el('p', { className: 'hint' }, this.site && this.copied ? this.copiedMessage : '');
+    // 短い文にする（スキルを入れた AI 向け）。選んだかどうかは覚えておく
+    const skillBox = el('input', { type: 'checkbox', checked: this.useSkill });
+    skillBox.onchange = () => {
+      if (skillBox.checked) this.store.setItem(SKILL_STORAGE, '1'); else this.store.removeItem(SKILL_STORAGE);
+      status.textContent = '';
+    };
+    const skillOpt = el('label', { className: 'skillOpt', title: `仕様と見本を入れず、作ってほしいもの（と選んだ場所）だけをコピーします。スキル「${SKILL_NAME}」（docs/skills/${SKILL_NAME}/SKILL.md）を入れた AI に送る時に使います` }, skillBox, '短い文にする（スキルを入れた AI 向け）');
     const result = el('div', { className: 'aiResults' });
     const copyFix = el('button', { textContent: '③ AI に直してもらう文をコピー', hidden: true });
     let fixText = '';
     copy.onclick = async () => {
       if (!idea.value.trim()) { status.textContent = '作ってほしいものを書いてください'; return; }
-      try { await navigator.clipboard.writeText(kaiPrompt(idea.value, this.site?.text)); } catch {
+      try { await navigator.clipboard.writeText(this.promptFor(idea.value, this.site?.text)); } catch {
         status.textContent = 'コピーできませんでした。もう一度「① AI に頼む文をコピー」を押してください';
         return;
       }
-      status.textContent = COPIED_MESSAGE;
+      status.textContent = this.copiedMessage;
       this.bubble(wrap, 'コピー済み');
     };
     // Enter でコピー
@@ -268,6 +284,6 @@ export class AiPanel {
     };
     // 前に貼った返事があれば、もう一度読む
     if (this.pasteDraft.trim()) setTimeout(() => paste.dispatchEvent(new Event('input')), 0);
-    return el('div', {}, idea, wrap, paste, copyFix, status, result);
+    return el('div', {}, idea, wrap, skillOpt, paste, copyFix, status, result);
   }
 }
