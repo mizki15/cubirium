@@ -17,7 +17,7 @@ export const FX_SPRITES = [
   'swirl',
 ] as const;
 export type FxSprite = (typeof FX_SPRITES)[number];
-const CELL = 256, GRID = 8;
+const CELL = 64, GRID = 8;
 
 /** 粒の出し方 */
 export interface Burst {
@@ -72,24 +72,17 @@ export class Fx {
   private aRect: THREE.InstancedBufferAttribute;
   private aSr: THREE.InstancedBufferAttribute;
   private atlas: THREE.Texture;
+  private atlasRequested = false;
   /** 箱庭の中心（マスの座標 → 描く座標の差。controller と同じ） */
   half = 0;
 
-  constructor(atlasUrl: string) {
+  constructor(private readonly atlasUrl: string) {
     this.aPos = new THREE.InstancedBufferAttribute(this.pos, 3);
     this.aCol = new THREE.InstancedBufferAttribute(this.col, 4);
     this.aRect = new THREE.InstancedBufferAttribute(this.rect, 4);
     this.aSr = new THREE.InstancedBufferAttribute(this.sr, 2);
     for (const a of [this.aPos, this.aCol, this.aRect, this.aSr]) a.setUsage(THREE.DynamicDrawUsage);
     this.atlas = fallbackAtlas();
-    // 本物のアトラスが読めたら差し替える
-    new THREE.TextureLoader().load(atlasUrl, (t) => {
-      t.colorSpace = THREE.SRGBColorSpace;
-      t.generateMipmaps = true;
-      t.minFilter = THREE.LinearMipmapLinearFilter;
-      this.atlas.image = t.image;
-      this.atlas.needsUpdate = true;
-    }, undefined, () => { /* まだ無ければ仮の絵のまま */ });
 
     const m = new THREE.SpriteNodeMaterial({ transparent: true, depthWrite: false });
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -109,12 +102,21 @@ export class Fx {
     s.count = MAX;
     s.frustumCulled = false;
     s.renderOrder = 20;
+    s.visible = false;
     this.object = s;
   }
 
   /** 粒を出す（箱庭のマスの座標で。y は高さ） */
   burst(b: Burst) {
     const n = Math.max(0, Math.min(b.count, MAX - this.parts.length));
+    if (n === 0) return;
+    if (!this.atlasRequested) {
+      this.atlasRequested = true;
+      new THREE.TextureLoader().load(this.atlasUrl, (t) => {
+        this.atlas.image = t.image;
+        this.atlas.needsUpdate = true;
+      }, undefined, () => { /* まだ無ければ仮の絵のまま */ });
+    }
     const sprites = Array.isArray(b.sprite) ? b.sprite : [b.sprite];
     const colors = b.color === undefined ? [0xffffff] : Array.isArray(b.color) ? b.color : [b.color];
     const [s0, s1] = b.speed ?? [0.6, 1.4];

@@ -137,18 +137,18 @@ export class DeskClutter {
       holder.name = `clutter:${c.id}`;
       this.items.set(c.id, holder);
       this.group.add(holder);
-      if (c.id === 'nixie') { this.use(holder, this.nixie.group); continue; }
-      this.use(holder, placeholder(c.id));
-      void this.load(c.id, holder);
+      if (c.id === 'nixie') this.use(holder, this.nixie.group);
     }
   }
 
-  private async load(id: string, holder: THREE.Group) {
-    // 模型の一覧（models.json）に載っていれば読む。まだ無い時は仮の形のまま
-    const root = await loadModel(`desk_${id}.glb`);
-    if (!root) return;
-    applyPropMaterials(root);
-    this.use(holder, root);
+  async loadDetails() {
+    // 1 つずつ追加し、読めなかった物にだけ仮の形を使う。
+    for (const [id, holder] of this.items) {
+      if (id === 'nixie') continue;
+      const root = await loadModel(`desk_${id}.glb`);
+      if (root) applyPropMaterials(root);
+      this.use(holder, root ?? placeholder(id));
+    }
   }
 
   private use(holder: THREE.Group, root: THREE.Object3D) {

@@ -4,16 +4,9 @@
  */
 import { BOARD_THICK, type CaseBox } from './view/glassCase';
 import { deskRect } from './clutter';
+import type { LampMode } from './settings';
 
-export type LampMode = 'auto' | 'on' | 'off';
-export const LAMP_MODES: LampMode[] = ['auto', 'on', 'off'];
-export const LAMP_MODE_NAMES: Record<LampMode, string> = { auto: '自動（夜に点く）', on: '常に点ける', off: '消す' };
-export const LAMP_KEY = 'kai:lamp';
-
-export function loadLampMode(store: Storage): LampMode {
-  const v = store.getItem(LAMP_KEY);
-  return v !== null && (LAMP_MODES as string[]).includes(v) ? (v as LampMode) : 'auto';
-}
+export { LAMP_KEY, LAMP_MODES, LAMP_MODE_NAMES, loadLampMode, type LampMode } from './settings';
 
 /** 自動で点く・消える夜の度合い（間は前のまま。明け方・夕方にちらつかないように） */
 const ON_AT = 0.6, OFF_AT = 0.4;

@@ -7,9 +7,9 @@ import { parseBuilding, sanitizeDesign, type BuildingDesign } from '../build/geo
 import { KAI_LIMITS } from './buildShape';
 import type { PlacedShape, ShapeKind, ShapeSize } from './terrain/shapes';
 import type { GardenState, PlacedBuilding, PlacedLevel, PlacedPath, PlacedPlant, PlantKind, ResidentState, TimeSetting } from './state';
+import { GARDEN_KEY, readGardenRecord, SAVE_VERSION } from './gardenStorage';
 
-export const SAVE_VERSION = 1;
-export const GARDEN_KEY = 'kai:garden';
+export { GARDEN_KEY, SAVE_VERSION } from './gardenStorage';
 export const SHELF_KEY = 'kai:shelf';
 
 /** source は AI の返事（元の JSON）。言葉での手直しに使う */
@@ -60,13 +60,10 @@ export function saveGarden(g: GardenState, store: Storage = localStorage) {
 
 export function loadGarden(store: Storage = localStorage): GardenState | null {
   try {
-    const raw = store.getItem(GARDEN_KEY);
-    if (!raw) return null;
-    const data: unknown = JSON.parse(raw);
-    if (!isObj(data) || data.v !== SAVE_VERSION || !isObj(data.garden) || !num(data.garden.seed)) return null;
-    const g = data.garden;
+    const g = readGardenRecord(store);
+    if (!g) return null;
     return {
-      seed: g.seed as number,
+      seed: g.seed,
       shapes: list(g.shapes, shape),
       plants: list(g.plants, plant),
       paths: list(g.paths, path),

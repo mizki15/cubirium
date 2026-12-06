@@ -1,9 +1,8 @@
 /**
- * 部屋：箱庭が置いてある木の机と、部屋の光と映り込み・背景（本物の部屋の HDRI。届くまでは three.js の RoomEnvironment）。
+ * 部屋：箱庭が置いてある木の机と、部屋の光と映り込み・背景。初回は単色で描けるようにする。
  * 箱庭の中の時刻に合わせて、部屋の背景と光も夜は暗くなる
  */
 import * as THREE from 'three/webgpu';
-import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { deskWoodMaterial } from './wood';
 import { loadRoomHdri } from './hdri';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
@@ -14,25 +13,28 @@ import { deskRect } from '../clutter';
 const DESK_THICK = 6;
 
 export class Room {
-  readonly desk: THREE.Mesh;
+  readonly desk: THREE.Mesh<THREE.BufferGeometry, THREE.Material>;
+  private readonly background = new THREE.Color(0x493b32);
+  private readonly dayBackground = this.background.clone();
   private key = '';
 
-  constructor(renderer: THREE.WebGPURenderer, private scene: THREE.Scene) {
-    // まず手作りの部屋の光で始め、本物の部屋の HDRI（約 134 KB）が届いたら差し替える
-    const pmrem = new THREE.PMREMGenerator(renderer);
-    const env = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-    scene.environment = env;
-    scene.background = env;
+  constructor(private scene: THREE.Scene) {
+    scene.background = this.background;
     scene.backgroundBlurriness = 0.2;
-    void loadRoomHdri().then((hdri) => {
-      scene.environment = pmrem.fromEquirectangular(hdri).texture;
-      scene.background = hdri;
-      env.dispose();
-    }).catch(() => { /* 読めなければ手作りの部屋のまま */ });
-    this.desk = new THREE.Mesh(new THREE.BoxGeometry(0.001, 0.001, 0.001), deskWoodMaterial());
+    this.desk = new THREE.Mesh(new THREE.BoxGeometry(0.001, 0.001, 0.001), new THREE.MeshStandardMaterial({ color: 0x73513a, roughness: 0.8 }));
     this.desk.receiveShadow = true;
     this.desk.name = 'desk';
     scene.add(this.desk);
+  }
+
+  async loadDetails() {
+    const old = this.desk.material;
+    this.desk.material = deskWoodMaterial();
+    old.dispose();
+    const hdri = await loadRoomHdri().catch(() => null);
+    if (!hdri) return;
+    // 同じ HDRI を渡すと three.js が背景と反射の PMREM を共有する。
+    this.scene.environment = this.scene.background = hdri;
   }
 
   /** 机の大きさを、ケースに合わせる（ケースの底板の下にぴったり置く） */
@@ -52,7 +54,9 @@ export class Room {
   setNight(night: number, lamp = 0) {
     const k = 1 - night * 0.88;
     const dim = lamp * night;
-    this.scene.backgroundIntensity = k * (1 - 0.45 * dim);
+    const intensity = k * (1 - 0.45 * dim);
+    this.scene.backgroundIntensity = intensity;
+    if (this.scene.background === this.background) this.background.copy(this.dayBackground).multiplyScalar(intensity);
     this.scene.environmentIntensity = (0.35 + 0.65 * k) * (1 - 0.72 * dim);
   }
 }

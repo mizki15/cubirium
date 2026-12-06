@@ -4,7 +4,6 @@
  * 模型を置いたら、models.json の files にファイル名を足す（docs/codex の仕様書にも書いてある）
  */
 import type * as THREE from 'three/webgpu';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
 const BASE = `${import.meta.env.BASE_URL}models/`;
 
@@ -25,6 +24,7 @@ function modelList() {
 export async function loadModel(file: string): Promise<THREE.Group | null> {
   if (!(await modelList())(file)) return null;
   try {
+    const { GLTFLoader } = await import('three/addons/loaders/GLTFLoader.js');
     return (await new GLTFLoader().loadAsync(BASE + file)).scene;
   } catch {
     return null;

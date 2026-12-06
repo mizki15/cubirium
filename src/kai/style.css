@@ -19,6 +19,7 @@
 }
 html, body { margin: 0; height: 100%; overflow: hidden; background: #2a241e; font-family: var(--font); color: var(--ink); letter-spacing: 0.03em; }
 #stage, #app { position: fixed; inset: 0; }
+body.landing #stage { background: radial-gradient(ellipse at 50% 35%, #544334, #241c16 80%); }
 #ui { position: fixed; inset: 0; pointer-events: none; }
 #ui > * { pointer-events: auto; }
 [hidden] { display: none !important; }

@@ -4,8 +4,9 @@
  */
 import { GARDEN_KEY, SAVE_VERSION, SHELF_KEY, loadGarden, loadShelf, type ShelfItem } from './save';
 import type { GardenState } from './state';
+import { CUBIRIUM_EXT } from './gardenStorage';
 
-export const CUBIRIUM_EXT = '.cubirium';
+export { CUBIRIUM_EXT } from './gardenStorage';
 export const CUBIRIUM_FORMAT = 'cubirium';
 export const CUBIRIUM_VERSION = 1;
 

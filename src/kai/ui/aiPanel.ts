@@ -13,6 +13,7 @@ import { rasterThumb } from '../view/thumbRaster';
 import type { AiResult } from '../ai/claude';
 import { AI_LOAD_ERROR, AI_MESSAGES } from '../ai/messages';
 import { ROOF_FIX, invertedRoof } from '../ai/roofCheck';
+import { KEY_STORAGE } from '../settings';
 import type { ShelfStore } from '../shelfStore';
 import { icon } from './icon';
 
@@ -24,7 +25,6 @@ export const COPIED_SKILL_MESSAGE = `スキル「${SKILL_NAME}」を入れた AI
 /** 言葉の欄で Enter（Shift なし・変換中でない）を押したか。押したら送る・コピーする */
 export const isSubmitEnter = (e: Pick<KeyboardEvent, 'key' | 'shiftKey' | 'isComposing'>) => e.key === 'Enter' && !e.shiftKey && !e.isComposing;
 
-export const KEY_STORAGE = 'kai:apiKey';
 /** 最後に選んだ場所（窓を閉じても・読み直しても、AI の返事をそこに置けるように） */
 export const SITE_STORAGE = 'kai:lastSite';
 /** 頼む文を短い文（スキルを入れた AI 向け）にするか。'1' で短い文 */

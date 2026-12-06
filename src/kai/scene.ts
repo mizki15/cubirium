@@ -23,7 +23,7 @@ export interface KaiScene {
   /** 箱庭の物を入れる入れ物（地形・木・建物・生き物） */
   garden: THREE.Group;
   /** 1 フレーム描く（カメラの減速・かすみ・ピントも合わせる） */
-  render(dt: number): void;
+  render(dt: number): boolean;
   /** カメラを箱庭の中心 (cx, cz) と広さ extent に合わせて置き直す */
   frame(cx: number, cz: number, extent: number): void;
   /** カメラは動かさずに、引ける距離・遠くの見え方を広さ extent に合わせる（土地を広げた時） */
@@ -47,7 +47,7 @@ export async function createScene(app: HTMLElement): Promise<KaiScene> {
 
   const scene = new THREE.Scene();
   // 部屋：空の代わりに部屋の光と背景、箱庭が乗る木の机（空と霧は使わない）
-  const room = new Room(renderer, scene);
+  const room = new Room(scene);
   let spec: GraphicsSpec | null = null;
 
   // 低い FOV の透視投影：ミニチュアらしさと奥行き
@@ -99,7 +99,9 @@ export async function createScene(app: HTMLElement): Promise<KaiScene> {
     focusSmoothed = focusSmoothed < 0 ? camDist : focusSmoothed + (camDist - focusSmoothed) * (1 - Math.exp(-dt * 12));
     post.uniforms.focus.value = focusSmoothed;
     post.uniforms.focal.value = focusSmoothed * 0.05 * 22;
-    if (app.clientWidth > 0 && app.clientHeight > 0) post.pipeline.render();
+    if (app.clientWidth <= 0 || app.clientHeight <= 0) return false;
+    post.pipeline.render();
+    return true;
   };
 
   const setGraphics = (g: GraphicsSpec) => {

@@ -2,10 +2,9 @@
  * タイトル画面（続きから・新しい箱庭・読み込む・設定・遊び方）と、遊んでいる間に Esc で開くメニュー（再開・書き出す・読み込む・設定・遊び方・タイトルへ）
  */
 import { GRAPHICS, GRAPHICS_NAMES, type GraphicsId } from '../graphics';
-import { KEY_STORAGE } from './aiPanel';
-import { LAMP_MODES, LAMP_MODE_NAMES, type LampMode } from '../lamp';
+import { KEY_STORAGE, LAMP_MODES, LAMP_MODE_NAMES, type LampMode } from '../settings';
 import { icon, type IconName } from './icon';
-import { CUBIRIUM_EXT } from '../cubiriumFile';
+import { CUBIRIUM_EXT } from '../gardenStorage';
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, props: Record<string, unknown> = {}, ...kids: (Node | string)[]): HTMLElementTagNameMap[K] {
   const e = document.createElement(tag);
@@ -17,12 +16,13 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, props: Record<string,
 export interface MenuDeps {
   /** 保存した箱庭があるか（「続きから」を出す） */
   hasSave: boolean;
+  continueGarden?: () => void;
   /** 新しい箱庭を始める（今の箱庭は消える。棚は残る） */
   newGarden: () => void;
   /** 今の箱庭を .cubirium ファイルに書き出す */
-  exportFile: () => void;
+  exportFile?: () => void;
   /** 読み込んだファイルの中身を確かめる（読めれば、置き換える関数。読めなければ null） */
-  readFile: (text: string) => (() => void) | null;
+  readFile: (text: string) => (() => void) | null | Promise<(() => void) | null>;
   graphics: () => GraphicsId;
   setGraphics: (g: GraphicsId) => void;
   /** 机のデスクランプの点け消し */
@@ -70,7 +70,9 @@ export class Menus {
     input.onchange = async () => {
       const f = input.files?.[0];
       if (!f) return;
-      const apply = this.d.readFile(await f.text());
+      this.screen(el('p', { className: 'loading-status', role: 'status' },
+        el('span', { className: 'loading-icon', ariaHidden: 'true' }), '箱庭のファイルを読み込んでいます'));
+      const apply = await f.text().then(this.d.readFile).catch(() => null);
       if (!apply) {
         this.screen(el('h2', {}, '読み込めませんでした'), el('p', {}, `「${f.name}」は Cubirium の箱庭のファイルではないか、壊れています。`), this.btn('戻る', back, '', 'back'));
         return;
@@ -92,7 +94,7 @@ export class Menus {
     this.screen(
       el('h1', {}, 'Cubirium'),
       el('p', { className: 'sub' }, 'AI と一緒に建てて、眺める、小さな自然'),
-      ...(this.d.hasSave ? [this.btn('続きから', () => this.close(), 'primary', 'play')] : []),
+      ...(this.d.hasSave ? [this.btn('続きから', this.d.continueGarden ?? (() => this.close()), 'primary', 'play')] : []),
       this.btn('新しい箱庭', () => this.confirmNew(), '', 'sprout'),
       this.btn('読み込む', () => this.pickFile(() => this.showTitle()), '', 'import'),
       this.btn('設定', () => this.showSettings(() => this.showTitle()), '', 'gear'),
@@ -115,7 +117,7 @@ export class Menus {
     this.screen(
       el('h2', {}, 'メニュー'),
       this.btn('再開', () => this.close(), 'primary', 'play'),
-      this.btn('書き出す', () => this.d.exportFile(), '', 'export'),
+      ...(this.d.exportFile ? [this.btn('書き出す', this.d.exportFile, '', 'export')] : []),
       this.btn('読み込む', () => this.pickFile(() => this.showEsc()), '', 'import'),
       this.btn('設定', () => this.showSettings(() => this.showEsc()), '', 'gear'),
       this.btn('遊び方', () => this.showHowto(() => this.showEsc()), '', 'book'),

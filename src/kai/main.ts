@@ -1,7 +1,6 @@
 /**
  * 箱庭・改の入口（設計：docs/superpowers/specs/2026-12-01-kai-design.md）
  */
-import './style.css';
 import * as THREE from 'three/webgpu';
 import { createScene } from './scene';
 import { TerrainView } from './view/terrainView';
@@ -42,43 +41,33 @@ import { Fireflies } from '../creatures/fireflies';
 import { SKY } from '../render/sky';
 import type { Placement } from '../world/terrain';
 import { GRAPHICS, GRAPHICS_KEY, loadGraphics, type GraphicsId } from './graphics';
-import { allowsContextMenu } from './ui/contextMenu';
 import { Menus } from './ui/menus';
 import { setupCameraInput } from './cameraInput';
 import { Collection } from './ui/collection';
 import { LandPlus } from './view/landPlus';
 import { SiteSelector } from './ui/siteSelect';
 import { sitePrompt } from './site';
-import { Loading } from './ui/loading';
+import type { Loading } from './ui/loading';
 import { GlassCase, caseBox, type CaseBox } from './view/glassCase';
 import { baseHeight, buildingBase } from './buildings';
 import { DebugPanel } from './ui/debug';
 import { DeskLamp } from './view/deskLamp';
 import { DeskClutter } from './view/clutterView';
-import { LAMP_KEY, loadLampMode, type LampMode } from './lamp';
+import { LAMP_KEY, loadLampMode, type LampMode } from './settings';
 
-const loading = new Loading(document.getElementById('loading'));
-
-// キャッシュ（本番のビルドだけ。開発中は書き換えがすぐ見えるよう使わない）。
-// ブラウザ版のサイト全体を受け持つ。Electron の file:// などで登録に失敗してもそのまま起動する。
-if (import.meta.env.PROD && 'serviceWorker' in navigator) {
-  const base = import.meta.env.BASE_URL;
-  void navigator.serviceWorker.register(`${base}kai-sw.js`, { scope: base }).catch(() => {});
-}
-
-async function start() {
+export async function start(loading: Loading, action: 'continue' | 'new') {
   const app = document.getElementById('app')!;
   const ui = document.getElementById('ui')!;
-  // 右クリックでブラウザのメニューを出さない（文字を書く欄だけは出す）
-  document.addEventListener('contextmenu', (e) => { if (!allowsContextMenu(e.target)) e.preventDefault(); });
+  loading.preparingGraphics();
   const s = await createScene(app);
   loading.gpuReady();
   const view = new TerrainView();
   s.garden.add(view.group);
 
   const shelfStore = new ShelfStore();
-  const saved = loadGarden();
+  const saved = action === 'new' ? newGarden(Math.floor(Math.random() * 2 ** 31)) : loadGarden();
   const history = new History(saved ?? newGarden(Math.floor(Math.random() * 2 ** 31)));
+  if (action === 'new') saveGarden(history.current);
   let world: WorldData | null = null;
   /** 地形のワーカーが作った木と花（生き物のすみかに使う） */
   let genDecor: { trees: Placement[]; flowers: Placement[] } = { trees: [], flowers: [] };
@@ -88,6 +77,7 @@ async function start() {
   const onGarden: ((g: GardenState) => void)[] = [];
 
   const worker = new Worker(new URL('./terrain/worker.ts', import.meta.url), { type: 'module' });
+  worker.addEventListener('error', () => { if (!world) loading.fail('箱庭の地形を作れませんでした。'); });
   let gen = 0;
   let framed = false;
   /** 作り直しの具合（デバッグ画面に出す） */
@@ -207,8 +197,7 @@ async function start() {
   s.scene.add(lamp.group);
   let lampMode: LampMode = loadLampMode(localStorage);
   // 机の上の小物（ケースのまわりに乱雑に。大きさはランプと同じ縮尺）
-  const clutter = new DeskClutter();
-  s.scene.add(clutter.group);
+  let clutter: DeskClutter | null = null;
   onGarden.push((g) => {
     if (!world) return;
     let top = 0;
@@ -464,28 +453,14 @@ async function start() {
     s.camera.position.add(camMove);
   };
 
-  if (sessionStorage.getItem('kai:skipTitle')) sessionStorage.removeItem('kai:skipTitle');
-  else menus.showTitle();
-
   // 開発用：コンソールから状態を見る・変える
   Object.assign(window as unknown as Record<string, unknown>, { __kai: { history, changed, interact, shelfStore, life, menus, applyGraphics, lamp, aiPanel, glass, effects, scene: s, get world() { return world; } } });
 
   const timer = new THREE.Timer();
   let timeSaveT = 0, dialT = 0;
-  // ローディング画面：地形とテクスチャ・模型がそろったら、シェーダーを先に用意して（開いた直後に止まらないように）、
-  // 数フレーム描いてから消す（長くかかっても 20 秒で消す）
-  let readyFrames = 0;
-  let warm: 'no' | 'running' | 'done' = 'no';
-  setTimeout(() => loading.finish(), 20000);
   s.renderer.setAnimationLoop(() => {
-    if (!loading.done && world && loading.assetsIdle) {
-      if (warm === 'no') {
-        warm = 'running';
-        loading.warming();
-        void s.renderer.compileAsync(s.scene, s.camera).catch(() => {}).finally(() => { warm = 'done'; });
-      } else if (warm === 'done' && ++readyFrames > 3) loading.finish();
-    }
     timer.update();
+    if (!world || loading.failed) return;
     const dt = Math.min(0.1, timer.getDelta());
     U.now.value = timer.getElapsed();
     // 時刻は記録せずに進める（取り消しの対象ではない）。30 秒ごとに保存
@@ -498,13 +473,13 @@ async function start() {
     if (dialT > 0.5) { dialT = 0; dial.refresh(); }
     lamp.update(dt, SKY.night.value, lampMode);
     // 小物はランプの縮尺に合わせる（ランプの模型が後から届いて縮尺が変わっても合わせ直す）
-    if (caseNow && lamp.pose) clutter.fit(caseNow, lamp.pose.scale, lamp.home ?? lamp.pose.base);
+    if (caseNow && lamp.pose) clutter?.fit(caseNow, lamp.pose.scale, lamp.home ?? lamp.pose.base);
     applyLook(history.current.time, s, dt, lamp.level);
     view.showFlowers(history.current.time.season !== 3);
     walkCamera(dt);
     glass.update(s.camera);
     landPlus.tick(dt);
-    clutter.nixie.show(history.current.time.hour);
+    clutter?.nixie.show(history.current.time.hour);
     debug.update(dt);
     interact.placeBar();
     buildingView.update(Date.now());
@@ -516,12 +491,23 @@ async function start() {
     life.update(dt, t.hour, t.season);
     // ホタル：夜・春〜秋（夏が一番多い）
     fireflies.update(timer.getElapsed(), Math.max(0, (SKY.night.value - 0.6) / 0.4) * [0.4, 1, 0.35, 0][t.season]);
-    s.render(dt);
+    if (loading.done) {
+      s.render(dt);
+    } else {
+      try {
+        if (!s.render(dt)) return;
+        loading.finish(() => {
+          // 操作できるようになってから、机の装飾を加える。
+          void s.room.loadDetails();
+          void lamp.loadDetails();
+          clutter = new DeskClutter();
+          s.scene.add(clutter.group);
+          void clutter.loadDetails();
+        });
+      } catch (e) {
+        console.error(e);
+        loading.fail('最初の景色を描けませんでした。');
+      }
+    }
   });
 }
-
-start().catch((e) => {
-  console.error(e);
-  loading.fail(`うまく始められませんでした：${String(e)}`);
-  document.body.insertAdjacentHTML('beforeend', `<p style="position:fixed;top:16px;left:16px;background:#fff;padding:12px">うまく始められませんでした：${String(e)}</p>`);
-});

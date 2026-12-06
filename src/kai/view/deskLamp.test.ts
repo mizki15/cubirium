@@ -44,12 +44,13 @@ describe('デスクランプの笠', () => {
     const file = new URL('../../../public/models/desk_lamp.glb', import.meta.url);
     const bytes = new Uint8Array(await readFile(file));
     const { scene } = await new GLTFLoader().parseAsync(bytes.buffer, '');
-    vi.mocked(loadModel).mockResolvedValueOnce(scene);
     const lamp = new DeskLamp();
     lamp.fit(BOX);
     lamp.moveTo({ x: 140, z: -32 });
     const scale = lamp.pose!.scale;
-    await vi.waitFor(() => expect(scene.parent).toBe(lamp.pickable));
+    vi.mocked(loadModel).mockResolvedValueOnce(scene);
+    await lamp.loadDetails();
+    expect(scene.parent).toBe(lamp.pickable);
     expect(lamp.pose!.scale).toBeCloseTo(scale, 5);
     expectAligned(lamp, BOX);
 

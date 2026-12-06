@@ -50,10 +50,9 @@ export class DeskLamp {
     this.light.shadow.autoUpdate = false;
     this.group.add(this.light, this.light.target);
     this.use(placeholder());
-    void this.load();
   }
 
-  private async load() {
+  async loadDetails() {
     // 模型の一覧（models.json）に載っていれば読む。まだ無い時は仮の形のまま
     const root = await loadModel(LAMP_MODEL_URL.replace('models/', ''));
     if (root?.getObjectByName('shadePivot')?.getObjectByName('bulb')) this.use(root);
