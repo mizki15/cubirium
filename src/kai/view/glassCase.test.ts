@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
+import { Mesh, type Material } from 'three/webgpu';
 import { FRAME, START_PLOT, plotRect } from '../../world/plots';
-import { caseBox, panelFade } from './glassCase';
+import { BOARD_THICK, caseBox, GlassCase, panelFade } from './glassCase';
 
 describe('ガラスのケースの大きさ', () => {
-  it('開いた区画を少し余白をとって囲み、天井はいちばん高い地面と建物より上', () => {
+  it('開いた区画を少し余白をとって囲み、側面の上端はいちばん高い地面と建物より上', () => {
     const heights = new Int16Array(FRAME * FRAME);
     const r = plotRect(START_PLOT);
     heights[r.x0 + 5 + (r.z0 + 5) * FRAME] = 30;
@@ -14,6 +15,25 @@ describe('ガラスのケースの大きさ', () => {
     expect(b.y0).toBeLessThanOrEqual(0);
     expect(b.y1).toBeGreaterThanOrEqual(30 + 16);
     expect(caseBox(1 << START_PLOT, heights, 60).y1).toBeGreaterThanOrEqual(66); // 高い建物
+  });
+
+  it('四方のガラスと底板を置き、上を覆う板は作らない', () => {
+    const view = new GlassCase();
+    const box = { x0: -32, x1: 32, y0: 0, y1: 40, z0: -32, z1: 32 };
+    view.set(box);
+    const pieces = view.group.children.filter((o): o is Mesh => o instanceof Mesh);
+    const walls = pieces.filter((m) => (m.material as Material).transparent);
+    expect(pieces).toHaveLength(5);
+    expect(walls).toHaveLength(4);
+    for (const wall of walls) {
+      wall.geometry.computeBoundingBox();
+      expect(wall.geometry.boundingBox!.max.y).toBeCloseTo(box.y1);
+      expect(wall.geometry.boundingBox!.min.y).toBeCloseTo(box.y0 + 0.04);
+    }
+    const board = pieces.find((m) => !walls.includes(m))!;
+    board.geometry.computeBoundingBox();
+    expect(board.geometry.boundingBox!.max.y).toBeCloseTo(box.y0);
+    expect(board.geometry.boundingBox!.min.y).toBeCloseTo(box.y0 - BOARD_THICK);
   });
 
   it('となりの区画を開くと、その分広がる', () => {

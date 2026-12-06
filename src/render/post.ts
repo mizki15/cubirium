@@ -94,6 +94,8 @@ export function createPost(renderer: THREE.WebGPURenderer, scene: THREE.Scene, c
   update();
   return {
     pipeline, uniforms, effects, update, setAntialias,
+    // 法線などの出力も含め、実際に使う描画パスの設定でシェーダーを準備する。
+    compileScene: () => sp?.scenePass.compileAsync(renderer),
     get aaMode() { return aaMode; },
     get renderScale() { return renderScale; },
   };

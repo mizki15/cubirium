@@ -11,23 +11,78 @@
       #loading[hidden], .loading-icon[hidden] { display: none; }
       #loading.out { opacity: 0; pointer-events: none; }
       #loading h1 { margin: 0; font-size: 30px; font-weight: 500; letter-spacing: 0.3em; }
-      #loading .case { width: 92px; height: 70px; border: 2px solid rgba(220, 240, 235, 0.55); border-bottom: 6px solid #c79a46; border-radius: 3px; position: relative; overflow: hidden; }
-      #loading .case::after { content: ''; position: absolute; left: 6px; right: 6px; bottom: 0; height: 22px; background: linear-gradient(#7fb069 0 30%, #8a5a33 30%); animation: grow 1.6s ease-in-out infinite alternate; }
-      @keyframes grow { from { height: 14px; } to { height: 30px; } }
+      .mini-garden { --cycle: 5.2s; position: relative; width: 156px; height: 106px; isolation: isolate; }
+      .mini-garden .tray { position: absolute; inset: auto 12px 8px; height: 17px; border-radius: 3px;
+        background: linear-gradient(#d4ab62 0 40%, #a27342 40% 76%, #785335 76%); }
+      .mini-garden .walls { position: absolute; inset: auto 12px 18px; height: 36px; border: solid #a0cabe80;
+        border-width: 0 2px 2px; border-radius: 0 0 3px 3px; }
+      .mini-garden .columns { position: absolute; left: 19px; bottom: 17px; display: flex; align-items: end; overflow: hidden; }
+      .mini-garden .columns i { position: relative; width: 17px; height: var(--rise); box-sizing: border-box;
+        border-right: 1px solid #573b2c65; background: linear-gradient(#91ba76 0 4px, #648a55 4px 7px, #9c704d 7px 14px, #7b5439 14px 26px, #5b412f 26px);
+        animation: sculpt var(--cycle) ease-in-out infinite backwards; animation-delay: calc(var(--step) * 55ms); }
+      @keyframes sculpt {
+        0%, 10%, 100% { transform: translateY(calc(var(--rise) - 11px)); }
+        35%, 87% { transform: translateY(0); }
+      }
+      .mini-garden .house { position: absolute; left: 72px; bottom: 55px; width: 30px; height: 31px;
+        animation: reset-house var(--cycle) ease-in-out infinite; }
+      /* 各軌道の終点 (0, 0) を部品の取り付け位置に合わせる。 */
+      .mini-garden .house i { --tilt: -24deg; position: absolute;
+        offset-path: path("M -48 4 Q -28 -59 0 0"); offset-anchor: 0 0; offset-rotate: 0deg; offset-distance: 100%;
+        animation: toss-part var(--cycle) linear var(--delay, 0s) infinite backwards; }
+      .mini-garden .house .from-right { --tilt: 24deg; offset-path: path("M 42 -2 Q 28 -53 0 0"); }
+      .mini-garden .foundation { inset: auto 1px 0; height: 3px; background: #b28b62; }
+      .mini-garden .wall { inset: auto 3px calc(3px + var(--course) * 5px); height: 5px; overflow: hidden;
+        --delay: calc((var(--course) + 1) * 0.21s); }
+      /* 壁の三段がそろうと、切り分けたドアと窓の絵柄がつながる。 */
+      .mini-garden .wall::before { content: ''; position: absolute; inset: auto 0 calc(var(--course) * -5px); height: 15px;
+        background: linear-gradient(#5f4736 0 0) 12px bottom / 6px 10px no-repeat,
+          linear-gradient(#f8dea5 0 0) 5px 4px / 4px 4px no-repeat,
+          repeating-linear-gradient(0deg, transparent 0 4px, #895f3833 4px 5px), linear-gradient(90deg, #e7c68e 75%, #c19a67 75%); }
+      .mini-garden .house .roof { inset: 0 0 auto; height: 16px; --delay: 0.84s;
+        clip-path: polygon(0 100%, 44% 0, 56% 0, 100% 100%); background: linear-gradient(90deg, #b27250 55%, #874e38 55%);
+        offset-path: path("M -48 7 Q -28 -32 0 0"); }
+      @keyframes toss-part {
+        0%, 41% { offset-distance: 0%; opacity: 0; transform: rotate(var(--tilt)); }
+        45% { opacity: 0.45; }
+        54%, 100% { offset-distance: 100%; opacity: 1; transform: rotate(0deg); }
+      }
+      @keyframes reset-house {
+        0%, 39%, 90%, 100% { opacity: 0; }
+        41%, 84% { opacity: 1; }
+      }
       #loading .bar { width: 240px; height: 4px; border-radius: 2px; background: rgba(255, 255, 255, 0.15); overflow: hidden; }
       #loading .bar > i { display: block; height: 100%; width: 0; background: #e6c27a; transition: width 0.3s ease; }
       #loading .label { font-size: 13px; opacity: 0.8; min-height: 1.4em; letter-spacing: 0.1em; }
       .loading-status { display: inline-flex; align-items: center; gap: 0.55em; }
       .loading-icon { width: 1em; height: 1em; box-sizing: border-box; flex: none; border: 0.13em solid currentColor; border-right-color: transparent; border-radius: 50%; animation: loading-turn 0.8s linear infinite; }
       @keyframes loading-turn { to { transform: rotate(1turn); } }
-      @media (prefers-reduced-motion: reduce) { .loading-icon, #loading .case::after { animation: none; } }
+      #loading.failed .mini-garden * { animation-play-state: paused; }
+      @media (prefers-reduced-motion: reduce) {
+        .loading-icon, .mini-garden .columns i, .mini-garden .house, .mini-garden .house i { animation: none; }
+      }
     </style>
   </head>
   <body>
     <main id="stage"><div id="app"></div></main>
     <div id="ui"></div>
     <div id="loading">
-      <div class="case" aria-hidden="true"></div><h1>Cubirium</h1><div class="bar" aria-hidden="true"><i></i></div>
+      <div class="mini-garden" aria-hidden="true">
+        <div class="walls"></div>
+        <div class="columns">
+          <i style="--rise: 13px; --step: 0"></i><i style="--rise: 20px; --step: 1"></i>
+          <i style="--rise: 29px; --step: 2"></i><i style="--rise: 38px; --step: 3"></i>
+          <i style="--rise: 38px; --step: 4"></i><i style="--rise: 24px; --step: 5"></i>
+          <i style="--rise: 16px; --step: 6"></i>
+        </div>
+        <div class="tray"></div>
+        <div class="house">
+          <i class="foundation"></i>
+          <i class="wall from-right" style="--course: 0"></i><i class="wall" style="--course: 1"></i>
+          <i class="wall from-right" style="--course: 2"></i><i class="roof"></i>
+        </div>
+      </div>
+      <h1>Cubirium</h1><div class="bar" aria-hidden="true"><i></i></div>
       <div class="loading-status" role="status"><span class="loading-icon" aria-hidden="true"></span><span class="label">読み込んでいます</span></div>
     </div>
     <script type="module" src="/src/kai/entry.ts"></script>

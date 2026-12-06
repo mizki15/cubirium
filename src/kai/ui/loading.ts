@@ -1,3 +1,8 @@
+/** 更新したメッセージを描画してから、時間がかかる処理へ進む。 */
+export function afterPaint(): Promise<void> {
+  return new Promise(resolve => requestAnimationFrame(() => window.setTimeout(resolve, 0)));
+}
+
 /** 箱庭を開く間だけ表示し、地形を描いた最初のフレームで閉じる。 */
 export class Loading {
   private bar: HTMLElement | null;
@@ -22,7 +27,9 @@ export class Loading {
 
   preparingGraphics() { this.draw(20, 'グラフィックを準備しています'); }
   gpuReady() { this.draw(35, '箱庭を組み立てています'); }
-  terrainReady() { this.draw(85, '最初の景色を描いています'); }
+  terrainReady() { this.draw(60, '地形や建物を並べています'); }
+  preparingView() { this.draw(75, '光や影を準備しています'); }
+  drawing() { this.draw(95, '最初の景色を描いています'); }
 
   private draw(percent: number, text: string) {
     if (this.finished || this.error) return;
@@ -42,6 +49,7 @@ export class Loading {
   fail(msg: string) {
     if (this.finished || this.error) return;
     this.error = true;
+    this.root?.classList.add('failed');
     if (this.icon) this.icon.hidden = true;
     if (this.label) this.label.textContent = msg;
     const retry = document.createElement('button');

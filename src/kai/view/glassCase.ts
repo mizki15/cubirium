@@ -1,5 +1,5 @@
 /**
- * 箱庭のガラスのケース：真鍮の底板（ガラスより少し大きい）の上に、滑らかなガラスの板（四方の壁と天井）を立てる。
+ * 箱庭のガラスのケース：真鍮の底板の上に、滑らかなガラスの壁を四方に立てる。
  * ガラスは厚みのある板で、色を持たず、部屋の映り込みと光の照り返しだけを背景に足して光らせる（艶）。
  * 斜めから見るほど映り込みが強く（フレネル）、カメラの方を向いた板は映り込みを消して透かす（中を見やすく）。
  * 影は落とさず、選ぶ・置く操作にも関わらない（置く場所は地面の高さから決めているため）
@@ -12,9 +12,9 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 
 /** 区画のまわりの余白（列） */
 const MARGIN = 2;
-/** 天井の、いちばん高い地面からの高さ（空を舞う鳥より上） */
+/** 側面の上端と、いちばん高い地面との間の高さ */
 const HEADROOM = 16;
-/** 天井の、いちばん高い建物からの高さ */
+/** 側面の上端と、いちばん高い建物との間の高さ */
 const BUILDING_HEADROOM = 6;
 /** 底板の厚み・ガラスからはみ出す幅 */
 export const BOARD_THICK = 2.5;
@@ -53,8 +53,8 @@ export class GlassCase {
   private tmp = new THREE.Vector3();
 
   constructor() {
-    // 5 枚：手前・奥・左・右・天井（外向き）
-    const outs = [new THREE.Vector3(0, 0, -1), new THREE.Vector3(0, 0, 1), new THREE.Vector3(-1, 0, 0), new THREE.Vector3(1, 0, 0), new THREE.Vector3(0, 1, 0)];
+    // 手前・奥・左・右（外向き）
+    const outs = [new THREE.Vector3(0, 0, -1), new THREE.Vector3(0, 0, 1), new THREE.Vector3(-1, 0, 0), new THREE.Vector3(1, 0, 0)];
     for (const out of outs) {
       const fade = uniform(1);
       const m = new THREE.MeshPhysicalNodeMaterial({
@@ -90,13 +90,12 @@ export class GlassCase {
     const lift = GLASS_LIFT;
     const w = b.x1 - b.x0, h = b.y1 - b.y0 - lift, d = b.z1 - b.z0, t = GLASS_THICK;
     const cx = (b.x0 + b.x1) / 2, cy = b.y0 + lift + h / 2, cz = (b.z0 + b.z1) / 2;
-    // ガラス：四方の壁（底板の上に立つ）と天井。厚みのある板
+    // ガラス：底板の上に立つ厚みのある壁
     const shapes: [THREE.BufferGeometry, THREE.Vector3][] = [
       [new THREE.BoxGeometry(w + 2 * t, h, t), new THREE.Vector3(cx, cy, b.z0 - t / 2)],
       [new THREE.BoxGeometry(w + 2 * t, h, t), new THREE.Vector3(cx, cy, b.z1 + t / 2)],
       [new THREE.BoxGeometry(t, h, d), new THREE.Vector3(b.x0 - t / 2, cy, cz)],
       [new THREE.BoxGeometry(t, h, d), new THREE.Vector3(b.x1 + t / 2, cy, cz)],
-      [new THREE.BoxGeometry(w + 2 * t, t, d + 2 * t), new THREE.Vector3(cx, b.y1 + lift + t / 2, cz)], // 天井も壁の上の面から浮かせる
     ];
     shapes.forEach(([g, c], i) => {
       const p = this.panels[i];
@@ -122,7 +121,7 @@ export class GlassCase {
 
 /**
  * 板の映り込みの強さ（facing：板の外向きと、板からカメラへの向きの内積。こちらを向くほど 1）。
- * カメラの方を向いた板（手前の側面と、上から見た時の天井）はすべて透明にし、奥の板だけ艶を残す。
+ * カメラの方を向いた側面は透明にし、奥の板だけ艶を残す。
  * カメラが板の面より少しでも外にあれば透明（板にとても寄って横にずれた所から見ると、向きの内積は 0 に近くなるが、それでも透明）。
  * 奥側で真横に近い所だけで、なめらかに切り替える（カメラを回した時にちらつかないように）
  */

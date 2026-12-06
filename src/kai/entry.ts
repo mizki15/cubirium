@@ -2,7 +2,7 @@ import './style.css';
 import { loadGraphics, GRAPHICS_KEY } from './graphics';
 import { readGardenRecord } from './gardenStorage';
 import { LAMP_KEY, loadLampMode } from './settings';
-import { Loading } from './ui/loading';
+import { afterPaint, Loading } from './ui/loading';
 import { Menus } from './ui/menus';
 import { allowsContextMenu } from './ui/contextMenu';
 
@@ -26,12 +26,11 @@ function startGarden(action: 'continue' | 'new') {
   document.body.classList.remove('landing', 'title');
   loading.show();
   // 読み込みの表示を描けるよう、次の描画を待ってから 3D を読み込む。
-  requestAnimationFrame(() => window.setTimeout(() => {
-    void import('./main').then(({ start }) => start(loading, action)).catch((e) => {
+  void afterPaint().then(() => import('./main'))
+    .then(({ start }) => start(loading, action)).catch((e) => {
       console.error(e);
       loading.fail('うまく始められませんでした。');
     });
-  }, 0));
 }
 
 if (sessionStorage.getItem('kai:skipTitle')) {

@@ -47,7 +47,7 @@ import { Collection } from './ui/collection';
 import { LandPlus } from './view/landPlus';
 import { SiteSelector } from './ui/siteSelect';
 import { sitePrompt } from './site';
-import type { Loading } from './ui/loading';
+import { afterPaint, type Loading } from './ui/loading';
 import { GlassCase, caseBox, type CaseBox } from './view/glassCase';
 import { baseHeight, buildingBase } from './buildings';
 import { DebugPanel } from './ui/debug';
@@ -60,7 +60,13 @@ export async function start(loading: Loading, action: 'continue' | 'new') {
   const ui = document.getElementById('ui')!;
   loading.preparingGraphics();
   const s = await createScene(app);
+  const onDeviceLost = s.renderer.onDeviceLost.bind(s.renderer);
+  s.renderer.onDeviceLost = (info) => {
+    onDeviceLost(info);
+    if (!loading.done) loading.fail('グラフィック処理が中断されました。');
+  };
   loading.gpuReady();
+  await afterPaint();
   const view = new TerrainView();
   s.garden.add(view.group);
 
@@ -77,9 +83,11 @@ export async function start(loading: Loading, action: 'continue' | 'new') {
   const onGarden: ((g: GardenState) => void)[] = [];
 
   const worker = new Worker(new URL('./terrain/worker.ts', import.meta.url), { type: 'module' });
-  worker.addEventListener('error', () => { if (!world) loading.fail('箱庭の地形を作れませんでした。'); });
+  const workerError = () => { if (!loading.done) loading.fail('箱庭の地形を作れませんでした。'); };
+  worker.addEventListener('error', workerError);
+  worker.addEventListener('messageerror', workerError);
   let gen = 0;
-  let framed = false;
+  let readyToDraw = false;
   /** 作り直しの具合（デバッグ画面に出す） */
   const terrainStats = { ms: 0, chunks: 0, builds: 0 };
   // 作り直しは 1 つずつ。作っている間に来た依頼は最後の 1 つだけ待たせ、返事が来たらすぐ送る
@@ -91,12 +99,11 @@ export async function start(loading: Loading, action: 'continue' | 'new') {
     inFlight = true;
     worker.postMessage(req);
   };
-  worker.onmessage = (ev: MessageEvent<BuildResult>) => {
-    const r = ev.data;
-    if (r.type !== 'built') return;
-    loading.terrainReady();
+  const nextBuild = () => {
     inFlight = false;
     if (queued) { const q = queued; queued = null; send(q); }
+  };
+  const applyTerrain = (r: BuildResult) => {
     if (r.models) view.setModels(r.models);
     world = r.world;
     genDecor = { trees: r.trees, flowers: r.flowers };
@@ -108,12 +115,42 @@ export async function start(loading: Loading, action: 'continue' | 'new') {
     for (const f of onGarden) f(history.current);
     interact.refreshGhost();
     const gb = boundsOf(history.current.plots);
-    if (!framed) {
-      framed = true;
-      const pr = plotRect(START_PLOT);
-      s.frame((pr.x0 + pr.x1) / 2 - FRAME / 2, (pr.z0 + pr.z1) / 2 - FRAME / 2, PLOT);
-    }
     s.setExtent(Math.max(PLOT, gb.w, gb.d));
+  };
+  const prepareFirstFrame = async (r: BuildResult) => {
+    loading.terrainReady();
+    await afterPaint();
+    if (loading.failed) return;
+    const pr = plotRect(START_PLOT);
+    s.frame((pr.x0 + pr.x1) / 2 - FRAME / 2, (pr.z0 + pr.z1) / 2 - FRAME / 2, PLOT);
+    applyTerrain(r);
+    s.controls.update();
+    glass.update(s.camera);
+    view.showFlowers(history.current.time.season !== 3);
+    applyLook(history.current.time, s);
+    loading.preparingView();
+    await afterPaint();
+    if (loading.failed) return;
+    // 初描画で一斉にコンパイルするとブラウザの入力とアニメーションが止まる。
+    // 実際の描画パスを準備する間は描き始めず、three.js に処理を分割させる。
+    await s.post.compileScene();
+    loading.drawing();
+    await afterPaint();
+    if (loading.failed) return;
+    readyToDraw = true;
+    nextBuild();
+  };
+  worker.onmessage = ({ data: r }: MessageEvent<BuildResult>) => {
+    if (r.type !== 'built' || loading.failed) return;
+    if (!world) {
+      void prepareFirstFrame(r).catch((e) => {
+        console.error(e);
+        loading.fail('最初の景色を準備できませんでした。');
+      });
+      return;
+    }
+    nextBuild();
+    applyTerrain(r);
   };
   /** 今、生成の木と花がある列（伐採に使う） */
   let decorCols = new Set<number>();
@@ -182,7 +219,7 @@ export async function start(loading: Loading, action: 'continue' | 'new') {
   // ホイール・ピンチで寄る（カーソルの下へいつも同じ割合で）、トラックパッドの二本指・ホイールの押し込みで平行移動
   setupCameraInput(s, () => [view.group, buildingView.group, s.room.desk]);
 
-  // 箱庭のガラスのケースと木の底板・机（開いた区画・いちばん高い地面と建物に合わせる）
+  // 箱庭のガラスの側面と真鍮の底板・机（開いた区画・いちばん高い地面と建物に合わせる）
   const glass = new GlassCase();
   s.scene.add(glass.group);
   // 机の上のデスクランプ（夜に箱庭を照らす。点け消しは設定で選ぶ）
@@ -411,6 +448,7 @@ export async function start(loading: Loading, action: 'continue' | 'new') {
   ui.append(menus.root);
   window.addEventListener('keydown', (e) => {
     if (e.key !== 'Escape') return;
+    if (!loading.done) return;
     if (menus.open) { menus.toggleEsc(); e.stopImmediatePropagation(); return; }
     if (!aiPanel.root.hidden) { aiPanel.close(); e.stopImmediatePropagation(); return; }
     if (confirmAt.open) { confirmAt.answer(false); e.stopImmediatePropagation(); return; }
@@ -422,7 +460,7 @@ export async function start(loading: Loading, action: 'continue' | 'new') {
   const typing = (e: Event) => !!(e.target as HTMLElement)?.closest?.('input, textarea, select');
   const held = new Set<string>();
   window.addEventListener('keydown', (e) => {
-    if (typing(e) || menus.open || !aiPanel.root.hidden) return;
+    if (!loading.done || typing(e) || menus.open || !aiPanel.root.hidden) return;
     if (e.key === 'Tab') { e.preventDefault(); if (!photo.active) modes.toggle(); return; }
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     if (e.code === 'KeyH' && !e.repeat) { photo.bare(); return; }
@@ -460,7 +498,7 @@ export async function start(loading: Loading, action: 'continue' | 'new') {
   let timeSaveT = 0, dialT = 0;
   s.renderer.setAnimationLoop(() => {
     timer.update();
-    if (!world || loading.failed) return;
+    if (!readyToDraw || loading.failed) return;
     const dt = Math.min(0.1, timer.getDelta());
     U.now.value = timer.getElapsed();
     // 時刻は記録せずに進める（取り消しの対象ではない）。30 秒ごとに保存
